@@ -62,6 +62,17 @@ if (mode === 'practice') {
   document.getElementById('reviewBtn').style.display = 'none';
   document.getElementById('submitBtn').textContent = 'Finish Practice';
   document.getElementById('submitBtn').onclick = () => { window.location.href = 'index.html'; };
+
+  // Update palette legend for Practice Mode
+  const legend = document.querySelector('.legend');
+  if (legend) {
+    legend.innerHTML = `
+      <span><span class="dot" style="background:#10b981;"></span>Correct</span>
+      <span><span class="dot" style="background:#ef4444;"></span>Incorrect</span>
+      <span><span class="dot" style="background:#8b5cf6;"></span>Skipped</span>
+      <span><span class="dot" style="background:#e2e8f0;"></span>Not Visited</span>
+    `;
+  }
 } else {
   modeBadge.textContent = `TEST • PART ${partNo}`;
   document.getElementById('testTitle').textContent = `${testTitle} — Part ${partNo}`;
@@ -338,9 +349,23 @@ function renderPalette() {
   const grid = document.getElementById('paletteGrid');
   grid.innerHTML = questions.map((q, idx) => {
     let cls = 'pal-btn';
-    if (states[q.id] === 'answered') cls += ' answered';
-    else if (states[q.id] === 'review') cls += ' review';
-    else if (states[q.id] === 'visited') cls += ' not-answered';
+    const userAns = answers[q.id];
+
+    if (mode === 'practice') {
+      if (userAns) {
+        const rightAns = q.q_type === 'numerical' ? q.numeric_ans : q.correct_ans;
+        const isCorrect = String(userAns).trim().toLowerCase() === String(rightAns).trim().toLowerCase();
+        cls += isCorrect ? ' answered' : ' not-answered'; // Green = Correct, Red = Incorrect
+      } else if (states[q.id] === 'visited') {
+        cls += ' review'; // Purple = Skipped / Visited without answer
+      }
+    } else {
+      // Test Mode: standard CBT colors
+      if (states[q.id] === 'answered') cls += ' answered';
+      else if (states[q.id] === 'review') cls += ' review';
+      else if (states[q.id] === 'visited') cls += ' not-answered';
+    }
+
     if (idx === currentIndex) cls += ' current';
     return `<button class="${cls}" onclick="goToQuestion(${idx})">${idx + 1}</button>`;
   }).join('');
