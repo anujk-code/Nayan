@@ -1,7 +1,14 @@
-// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter Flow + Auth Lock
+// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth
 let currentCategory = 'ssc'; // 'ssc', 'jee', 'neet'
 let currentDB = 'ssc';       // 'ssc' or 'jeeneet'
 let selectedExam = null;
+
+// Auth State
+let authMethod = 'password';
+let passMode = 'login';
+let pendingEmail = '';
+
+const PART_SIZE = 25; // 25 questions per part (15 min countdown)
 
 function selectCategory(cat) {
   currentCategory = cat;
@@ -31,7 +38,6 @@ async function loadExamRooms() {
     return;
   }
 
-  // Filter JEE vs NEET inside jeeneet-test-db
   let filtered = data || [];
   if (currentCategory === 'jee') {
     filtered = filtered.filter(e => e.name.toLowerCase().includes('jee'));
@@ -74,7 +80,7 @@ async function openExamRoom(exam) {
   }
 
   subGrid.innerHTML = data.map(s => `
-    <button class="pill-btn" id="sub-${s.id}" onclick="openSubject(${s.id}, '${s.name.replace(/'/g, "\\'")}')">
+    <button class="pill-btn" id="sub-${s.id}" onclick="openSubject(${s.id}, '${s.name.replace(/'/g, "\'")}')">
       ${s.name}
     </button>
   `).join('');
@@ -87,7 +93,7 @@ async function openSubject(subId, subName) {
 
   const chCard = document.getElementById('chapterCard');
   const chList = document.getElementById('chapterList');
-  document.getElementById('chapterHeading').textContent = `${subName} — Chapter-wise Tests`;
+  document.getElementById('chapterHeading').textContent = `${subName} — Chapters`;
   chCard.style.display = 'block';
   chList.innerHTML = '<p style="color:#64748b;font-size:14px;">Loading chapters...</p>';
 
@@ -102,52 +108,208 @@ async function openSubject(subId, subName) {
   const pos = selectedExam ? selectedExam.correct_marks : 2;
   const neg = selectedExam ? selectedExam.negative_marks : 0.5;
 
-  chList.innerHTML = data.map(c => `
-    <div class="chapter-item">
-      <div>
-        <strong>${c.name}</strong>
-        <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking</div>
+  chList.innerHTML = data.map(c => {
+    const safeTitle = encodeURIComponent(c.name);
+    return `
+      <div class="chapter-item">
+        <div>
+          <strong>${c.name}</strong>
+          <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking</div>
+        </div>
+        <div class="chapter-actions">
+          <button class="btn btn-primary" onclick="loadParts(${c.id}, '${c.name.replace(/'/g, "\'")}', ${pos}, ${neg})">Test Mode (25Q / 15m)</button>
+          <a class="btn btn-success" href="test.html?mode=practice&db=${currentDB}&chapter=${c.id}&title=${safeTitle}&pos=${pos}&neg=${neg}">Practice Mode</a>
+        </div>
+        <div class="parts-row" id="parts-${c.id}" style="display:none;"></div>
       </div>
-      <a class="btn btn-primary" href="test.html?db=${currentDB}&chapter=${c.id}&title=${encodeURIComponent(c.name)}&pos=${pos}&neg=${neg}">Start Test</a>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
-// --- Auth Modal & Login Lock (Using ssc-test-db Supabase Auth) ---
+async function loadParts(chapterId, chapterName, pos, neg) {
+  const box = document.getElementById(`parts-${chapterId}`);
+  if (box.style.display === 'flex') {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = '<span style="font-size:13px;color:#64748b;">Loading parts...</span>';
+
+  const sb = getSupabase(currentDB);
+  const { count, error } = await sb
+    .from('questions')
+    .select('id', { count: 'exact', head: true })
+    .eq('chapter_id', chapterId);
+
+  if (error || !count) {
+    box.innerHTML = '<span style="font-size:13px;color:#b45309;">Is chapter mein abhi koi question nahi hai.</span>';
+    return;
+  }
+
+  const totalParts = Math.ceil(count / PART_SIZE);
+  const safeTitle = encodeURIComponent(chapterName);
+  let html = '';
+  for (let p = 1; p <= totalParts; p++) {
+    const startQ = (p - 1) * PART_SIZE + 1;
+    const endQ = Math.min(p * PART_SIZE, count);
+    html += `
+      <a class="btn btn-light" style="border:1px solid #cbd5e1;" href="test.html?mode=test&part=${p}&db=${currentDB}&chapter=${chapterId}&title=${safeTitle}&pos=${pos}&neg=${neg}">
+        Part ${p} (Q${startQ}–Q${endQ} • 15 min)
+      </a>
+    `;
+  }
+  box.innerHTML = html;
+}
+
+// --- Dual Auth Modal: Password OR Email OTP ---
+function setAuthMethod(method) {
+  authMethod = method;
+  const isPass = method === 'password';
+
+  document.getElementById('tab-pass').classList.toggle('active', isPass);
+  document.getElementById('tab-otp').classList.toggle('active', !isPass);
+  document.getElementById('passwordSection').style.display = isPass ? 'block' : 'none';
+  document.getElementById('otpSection').style.display = isPass ? 'none' : 'block';
+  document.getElementById('emailGroup').style.display = 'block';
+  document.getElementById('authMsg').textContent = '';
+
+  if (isPass) {
+    document.getElementById('nameGroup').style.display = passMode === 'signup' ? 'block' : 'none';
+    document.getElementById('authTitle').textContent = passMode === 'signup' ? 'Create Account' : 'Login with Password';
+  } else {
+    document.getElementById('nameGroup').style.display = 'block';
+    document.getElementById('authTitle').textContent = 'Login / Sign Up (OTP)';
+    resetOtpForm();
+  }
+}
+
+function togglePassMode() {
+  passMode = passMode === 'login' ? 'signup' : 'login';
+  const isSignup = passMode === 'signup';
+  document.getElementById('nameGroup').style.display = isSignup ? 'block' : 'none';
+  document.getElementById('authTitle').textContent = isSignup ? 'Create Account' : 'Login with Password';
+  const btn = document.getElementById('passSubmitBtn');
+  btn.textContent = isSignup ? 'Create Account' : 'Login with Password';
+  btn.className = isSignup ? 'btn btn-success btn-block' : 'btn btn-primary btn-block';
+  document.getElementById('passToggleText').innerHTML = isSignup
+    ? `Pehle se account hai? <button type="button" onclick="togglePassMode()">Login</button>`
+    : `Naye user hain? <button type="button" onclick="togglePassMode()">Create Account</button>`;
+  document.getElementById('authMsg').textContent = '';
+}
+
 function openAuthModal() {
   document.getElementById('authModal').style.display = 'flex';
-  document.getElementById('authMsg').textContent = '';
+  passMode = 'login';
+  setAuthMethod('password');
 }
 
 function closeAuthModal() {
   document.getElementById('authModal').style.display = 'none';
 }
 
-async function handleSignup() {
-  const email = document.getElementById('authEmail').value.trim();
-  const password = document.getElementById('authPassword').value.trim();
-  const msg = document.getElementById('authMsg');
-  msg.textContent = 'Creating account...';
-
-  const { error } = await getSupabase('ssc').auth.signUp({ email, password });
-  if (error) {
-    msg.textContent = error.message;
-    return;
-  }
-  msg.textContent = 'Signup successful! Ab Login karein (ya email verify karein).';
+function resetOtpForm() {
+  document.getElementById('emailGroup').style.display = 'block';
+  document.getElementById('nameGroup').style.display = 'block';
+  document.getElementById('otpStep1').style.display = 'block';
+  document.getElementById('otpStep2').style.display = 'none';
+  document.getElementById('authMsg').textContent = '';
 }
 
-async function handleLogin() {
+async function submitPasswordAuth() {
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value.trim();
+  const fullName = document.getElementById('authName').value.trim();
   const msg = document.getElementById('authMsg');
-  msg.textContent = 'Logging in...';
 
-  const { data, error } = await getSupabase('ssc').auth.signInWithPassword({ email, password });
-  if (error) {
-    msg.textContent = error.message;
+  if (!email || password.length < 6) {
+    msg.textContent = 'Sahi email aur kam se kam 6 digit ka password daalein.';
     return;
   }
+
+  if (passMode === 'signup') {
+    if (!fullName) { msg.textContent = 'Kripya apna poora naam likhein.'; return; }
+    msg.textContent = 'Account banaya ja raha hai...';
+    const { data, error } = await getSupabase('ssc').auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } }
+    });
+    if (error) { msg.textContent = 'Error: ' + error.message; return; }
+    if (data && data.session) {
+      closeAuthModal();
+      renderAuthUser(data.user);
+      document.querySelector('main.container').style.display = 'block';
+      selectCategory('ssc');
+    } else {
+      msg.textContent = 'Account ban gaya! Ab apna email verify karein ya Login karein.';
+    }
+  } else {
+    msg.textContent = 'Logging in...';
+    const { data, error } = await getSupabase('ssc').auth.signInWithPassword({ email, password });
+    if (error) { msg.textContent = 'Error: ' + error.message; return; }
+    closeAuthModal();
+    renderAuthUser(data.user);
+    document.querySelector('main.container').style.display = 'block';
+    selectCategory('ssc');
+  }
+}
+
+async function sendEmailOtp() {
+  const fullName = document.getElementById('authName').value.trim();
+  const email = document.getElementById('authEmail').value.trim();
+  const msg = document.getElementById('authMsg');
+
+  if (!email) {
+    msg.textContent = 'Kripya apna sahi email address daalein.';
+    return;
+  }
+
+  pendingEmail = email;
+  msg.textContent = 'OTP bheja ja raha hai...';
+
+  const { error } = await getSupabase('ssc').auth.signInWithOtp({
+    email: email,
+    options: {
+      shouldCreateUser: true,
+      data: fullName ? { full_name: fullName } : undefined
+    }
+  });
+
+  if (error) {
+    msg.textContent = 'Error: ' + error.message;
+    return;
+  }
+
+  document.getElementById('sentEmailText').textContent = email;
+  document.getElementById('emailGroup').style.display = 'none';
+  document.getElementById('nameGroup').style.display = 'none';
+  document.getElementById('otpStep1').style.display = 'none';
+  document.getElementById('otpStep2').style.display = 'block';
+  msg.textContent = 'OTP bhej diya gaya hai! Apna email inbox (ya spam folder) check karein.';
+}
+
+async function verifyEmailOtp() {
+  const token = document.getElementById('authOtp').value.trim();
+  const msg = document.getElementById('authMsg');
+
+  if (!token || token.length < 6) {
+    msg.textContent = 'Kripya 6-digit OTP daalein.';
+    return;
+  }
+
+  msg.textContent = 'OTP verify ho raha hai...';
+
+  const { data, error } = await getSupabase('ssc').auth.verifyOtp({
+    email: pendingEmail,
+    token: token,
+    type: 'email'
+  });
+
+  if (error) {
+    msg.textContent = 'Galat ya expired OTP: ' + error.message;
+    return;
+  }
+
   closeAuthModal();
   renderAuthUser(data.user);
   document.querySelector('main.container').style.display = 'block';
@@ -164,9 +326,10 @@ async function handleLogout() {
 
 function renderAuthUser(user) {
   if (!user) return;
-  const shortName = user.email ? user.email.split('@')[0] : 'Student';
+  const fullName = user.user_metadata && user.user_metadata.full_name;
+  const displayName = fullName || (user.email ? user.email.split('@')[0] : 'Student');
   document.getElementById('authArea').innerHTML = `
-    <span style="font-size:13px;margin-right:8px;">Hi, ${shortName}</span>
+    <span style="font-size:13px;margin-right:8px;">Hi, ${displayName}</span>
     <button class="btn btn-light" style="padding:6px 10px;font-size:12px;" onclick="handleLogout()">Logout</button>
   `;
 }
@@ -186,5 +349,3 @@ async function checkSession() {
 
 // Init
 checkSession();
-
-

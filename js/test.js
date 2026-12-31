@@ -1,31 +1,105 @@
-// js/test.js - CBT Engine with Login Lock, Live Option Percentages & Color-coded Results
+// js/test.js - Dual-Save Test Mode (25Q / 15m Parts + Supabase & LocalStorage) + Practice Mode (Instant Check + 30-Day LocalStorage Only)
 const params = new URLSearchParams(window.location.search);
+const mode = params.get('mode') === 'practice' ? 'practice' : 'test';
+const partNo = parseInt(params.get('part') || '1', 10);
 const dbKey = params.get('db') || 'ssc';
 const chapterId = params.get('chapter');
 const testTitle = params.get('title') || 'Practice Test';
 const posMarks = parseFloat(params.get('pos') || '2');
 const negMarks = parseFloat(params.get('neg') || '0.5');
 
+const PART_SIZE = 25;
+const TEST_DURATION_SEC = 15 * 60; // 15 minutes
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+let currentUser = null;
 let questions = [];
 let currentIndex = 0;
-let lang = 'en'; // 'en' or 'hi'
-let answers = {}; // { qId: 'A' / '12.5' }
-let states = {};  // { qId: 'visited' | 'answered' | 'review' }
-let voteStats = {}; // { qId: { pct_a, pct_b, pct_c, pct_d } }
+let lang = 'en';
+let answers = {};
+let states = {};
+let voteStats = {};
 let votedSet = new Set();
-let secondsElapsed = 0;
+let remainingSec = TEST_DURATION_SEC;
 let timerInterval = null;
 
-document.getElementById('testTitle').textContent = testTitle;
+// Setup UI badges by mode
+const modeBadge = document.getElementById('modeBadge');
+if (mode === 'practice') {
+  modeBadge.textContent = 'PRACTICE';
+  modeBadge.style.background = '#10b981';
+  document.getElementById('pageHeaderTitle').textContent = 'Practice Mode (Device Saved)';
+  document.getElementById('testTitle').textContent = testTitle;
+  document.getElementById('timer').textContent = 'No Timer';
+  document.getElementById('reviewBtn').style.display = 'none';
+  document.getElementById('submitBtn').textContent = 'Finish Practice';
+  document.getElementById('submitBtn').onclick = () => { window.location.href = 'index.html'; };
+} else {
+  modeBadge.textContent = `TEST • PART ${partNo}`;
+  document.getElementById('testTitle').textContent = `${testTitle} — Part ${partNo}`;
+  document.getElementById('timer').textContent = '15:00';
+}
 document.getElementById('marksBadge').textContent = `+${posMarks.toFixed(1)} | -${negMarks.toFixed(1)}`;
 
-function startTimer() {
+// --- LocalStorage Helpers ---
+const PRACTICE_STORAGE_KEY = `examprep_practice_${dbKey}_${chapterId}`;
+const TEST_REPORTS_KEY = 'examprep_test_reports_local';
+
+function loadLocalPractice() {
+  try {
+    const raw = localStorage.getItem(PRACTICE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    const fresh = {};
+    Object.keys(parsed).forEach(qId => {
+      if (parsed[qId] && (now - (parsed[qId].ts || 0) < THIRTY_DAYS_MS)) {
+        fresh[qId] = parsed[qId];
+      }
+    });
+    localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(fresh));
+    return fresh;
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalPracticeAnswer(qId, ans) {
+  const data = loadLocalPractice();
+  data[qId] = { ans: ans, ts: Date.now() };
+  localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(data));
+}
+
+function saveLocalTestReport(reportObj) {
+  try {
+    const raw = localStorage.getItem(TEST_REPORTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    list.unshift(reportObj);
+    localStorage.setItem(TEST_REPORTS_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.warn('Local report save failed:', e);
+  }
+}
+
+function startCountdown() {
+  if (mode === 'practice') return;
+  updateTimerUI();
   timerInterval = setInterval(() => {
-    secondsElapsed++;
-    const m = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
-    const s = String(secondsElapsed % 60).padStart(2, '0');
-    document.getElementById('timer').textContent = `${m}:${s}`;
+    remainingSec--;
+    updateTimerUI();
+    if (remainingSec <= 0) {
+      clearInterval(timerInterval);
+      alert('Time up! Test automatically submit ho raha hai.');
+      submitTest();
+    }
   }, 1000);
+}
+
+function updateTimerUI() {
+  const sec = Math.max(0, remainingSec);
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  document.getElementById('timer').textContent = `${m}:${s}`;
 }
 
 function toggleLang() {
@@ -35,16 +109,16 @@ function toggleLang() {
 }
 
 async function initTest() {
-  // Login check: bina login kiye direct link se test nahi khulega
   const { data: authData } = await getSupabase('ssc').auth.getUser();
   if (!authData || !authData.user) {
-    alert('Please login first to start the test!');
+    alert('Please login first!');
     window.location.href = 'index.html';
     return;
   }
+  currentUser = authData.user;
 
   if (!chapterId) {
-    document.getElementById('qText').textContent = 'Chapter ID missing! Home page se test start karein.';
+    document.getElementById('qText').textContent = 'Chapter ID missing! Home page se open karein.';
     return;
   }
 
@@ -56,8 +130,23 @@ async function initTest() {
     return;
   }
 
-  questions = data;
-  startTimer();
+  if (mode === 'test') {
+    const startIdx = (partNo - 1) * PART_SIZE;
+    questions = data.slice(startIdx, startIdx + PART_SIZE);
+    if (questions.length === 0) {
+      document.getElementById('qText').textContent = `Part ${partNo} mein koi question nahi hai.`;
+      return;
+    }
+    startCountdown();
+  } else {
+    questions = data;
+    const saved = loadLocalPractice();
+    Object.keys(saved).forEach(qId => {
+      answers[qId] = saved[qId].ans;
+      states[qId] = 'answered';
+    });
+  }
+
   renderPalette();
   renderQuestion();
 }
@@ -69,7 +158,6 @@ function renderQuestion() {
   if (!states[q.id]) states[q.id] = 'visited';
 
   document.getElementById('qNumber').textContent = `Question No. ${currentIndex + 1} / ${questions.length}`;
-
   const text = (lang === 'hi' ? (q.q_hi || q.q_en) : (q.q_en || q.q_hi)) || '';
   document.getElementById('qText').textContent = text;
 
@@ -83,11 +171,13 @@ function renderQuestion() {
 
   const optContainer = document.getElementById('optionsContainer');
   const numContainer = document.getElementById('numericContainer');
+  const practiceSolBox = document.getElementById('practiceSolBox');
 
   if (q.q_type === 'numerical') {
     optContainer.innerHTML = '';
     numContainer.style.display = 'block';
     document.getElementById('numInput').value = answers[q.id] || '';
+    practiceSolBox.style.display = 'none';
   } else {
     numContainer.style.display = 'none';
     const opts = [
@@ -97,18 +187,39 @@ function renderQuestion() {
       { key: 'D', text: lang === 'hi' ? (q.opt_d_hi || q.opt_d_en) : (q.opt_d_en || q.opt_d_hi) }
     ];
 
+    const userAns = answers[q.id];
     const stats = voteStats[q.id] || null;
+
     optContainer.innerHTML = opts.map(o => {
-      const selected = answers[q.id] === o.key ? 'selected' : '';
+      let cls = 'option-btn';
+      if (mode === 'practice' && userAns) {
+        if (o.key === q.correct_ans) cls += ' practice-correct';
+        else if (o.key === userAns && userAns !== q.correct_ans) cls += ' practice-wrong';
+      } else if (userAns === o.key) {
+        cls += ' selected';
+      }
       const pct = stats ? (stats['pct_' + o.key.toLowerCase()] || 0) : null;
       return `
-        <button class="option-btn ${selected}" data-opt="${o.key}" onclick="selectOption('${o.key}')">
-          <span class="opt-bar" id="bar-${o.key}" style="width:${pct !== null ? pct : 0}%"></span>
+        <button class="${cls}" data-opt="${o.key}" onclick="selectOption('${o.key}')">
+          <span class="opt-bar" id="bar-${o.key}" style="width:${mode === 'test' && pct !== null ? pct : 0}%"></span>
           <span class="opt-text">${o.key}. ${o.text || ''}</span>
-          <span class="opt-pct" id="pct-${o.key}">${pct !== null ? pct + '%' : ''}</span>
+          <span class="opt-pct" id="pct-${o.key}">${mode === 'test' && pct !== null ? pct + '%' : ''}</span>
         </button>
       `;
     }).join('');
+
+    if (mode === 'practice' && userAns) {
+      const isRight = userAns === q.correct_ans;
+      const solText = (lang === 'hi' ? (q.sol_hi || q.sol_en) : (q.sol_en || q.sol_hi)) || 'No solution added.';
+      practiceSolBox.className = `sol-box ${isRight ? 'correct' : 'wrong'}`;
+      practiceSolBox.innerHTML = `
+        <strong>${isRight ? 'Sahi Jawab! (Correct)' : 'Galat Jawab! (Wrong)'}</strong> — Correct Option: ${q.correct_ans}
+        <div style="margin-top:4px;">${solText}</div>
+      `;
+      practiceSolBox.style.display = 'block';
+    } else {
+      practiceSolBox.style.display = 'none';
+    }
   }
 
   renderPalette();
@@ -119,12 +230,17 @@ async function selectOption(opt) {
   answers[q.id] = opt;
   states[q.id] = 'answered';
 
+  if (mode === 'practice') {
+    saveLocalPracticeAnswer(q.id, opt);
+    renderQuestion();
+    return;
+  }
+
   document.querySelectorAll('.option-btn').forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.opt === opt);
   });
   renderPalette();
 
-  // Record live option percentage vote once per question
   if (!votedSet.has(q.id)) {
     votedSet.add(q.id);
     const sb = getSupabase(dbKey);
@@ -153,6 +269,7 @@ function saveNumeric() {
   if (val) {
     answers[q.id] = val;
     states[q.id] = 'answered';
+    if (mode === 'practice') saveLocalPracticeAnswer(q.id, val);
   } else {
     delete answers[q.id];
     states[q.id] = 'visited';
@@ -170,6 +287,11 @@ function clearResponse() {
   const q = questions[currentIndex];
   delete answers[q.id];
   states[q.id] = 'visited';
+  if (mode === 'practice') {
+    const saved = loadLocalPractice();
+    delete saved[q.id];
+    localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(saved));
+  }
   renderQuestion();
 }
 
@@ -199,14 +321,19 @@ function renderPalette() {
   }).join('');
 }
 
-function submitTest() {
+async function submitTest() {
   clearInterval(timerInterval);
+  const elapsedSec = TEST_DURATION_SEC - remainingSec;
+  const timeTaken = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+
   let correct = 0;
   let wrong = 0;
   let skipped = 0;
   let score = 0;
 
   let solHtml = '';
+  const detailedAnswers = [];
+
   questions.forEach((q, idx) => {
     const userAns = answers[q.id];
     const rightAns = q.q_type === 'numerical' ? q.numeric_ans : q.correct_ans;
@@ -223,11 +350,13 @@ function submitTest() {
       status = 'Wrong';
     }
 
-    let boxClass = status.toLowerCase(); // 'correct', 'wrong', ya 'skipped'
+    let boxClass = status.toLowerCase();
     if (states[q.id] === 'review') {
       boxClass = 'review';
       status += ' • Marked Review';
     }
+
+    detailedAnswers.push({ q_id: q.id, userAns: userAns || null, rightAns: rightAns || null, status });
 
     const solText = (lang === 'hi' ? (q.sol_hi || q.sol_en) : (q.sol_en || q.sol_hi)) || 'No solution added.';
     solHtml += `
@@ -238,10 +367,57 @@ function submitTest() {
     `;
   });
 
-  const accuracy = (correct + wrong) > 0 ? ((correct / (correct + wrong)) * 100).toFixed(1) : '0.0';
+  const totalMarks = questions.length * posMarks;
+  const accuracy = (correct + wrong) > 0 ? parseFloat(((correct / (correct + wrong)) * 100).toFixed(1)) : 0;
+
+  // 1. Always save FULL report + details in Local Device (localStorage)
+  const reportObj = {
+    user_id: currentUser ? currentUser.id : null,
+    user_email: currentUser ? currentUser.email : null,
+    db_key: dbKey,
+    chapter_id: parseInt(chapterId, 10),
+    chapter_title: testTitle,
+    part_no: partNo,
+    score: parseFloat(score.toFixed(2)),
+    total_marks: parseFloat(totalMarks.toFixed(2)),
+    correct_count: correct,
+    wrong_count: wrong,
+    skipped_count: skipped,
+    accuracy: accuracy,
+    time_taken: timeTaken,
+    created_at: new Date().toISOString()
+  };
+
+  saveLocalTestReport({ ...reportObj, details: detailedAnswers });
+
+  // 2. Simultaneously save summary report to Supabase (for 30 days)
+  const saveStatus = document.getElementById('saveStatus');
+  saveStatus.textContent = 'Saving report to device & server...';
+
+  try {
+    const sb = getSupabase(dbKey);
+    const { error } = await sb.from('test_reports').insert(reportObj);
+    if (error) {
+      saveStatus.style.color = '#b45309';
+      saveStatus.textContent = 'Saved on this device! (Server note: ' + error.message + ')';
+    } else {
+      saveStatus.style.color = '#047857';
+      saveStatus.textContent = 'Report saved on BOTH this device & Supabase server!';
+    }
+  } catch (e) {
+    saveStatus.style.color = '#b45309';
+    saveStatus.textContent = 'Saved on this device (local backup).';
+  }
 
   document.getElementById('questionCard').style.display = 'none';
   document.getElementById('paletteCard').style.display = 'none';
   document.getElementById('resultCard').style.display = 'block';
-  document.getElementById('resultSummary').
+  document.getElementById('resultSummary').innerHTML = `
+    <p><strong>Score:</strong> ${score.toFixed(2)} / ${totalMarks.toFixed(2)}</p>
+    <p><strong>Correct:</strong> ${correct} | <strong>Wrong:</strong> ${wrong} | <strong>Skipped:</strong> ${skipped}</p>
+    <p><strong>Accuracy:</strong> ${accuracy.toFixed(1)}% | <strong>Time:</strong> ${timeTaken}</p>
+  `;
+  document.getElementById('solutionsList').innerHTML = solHtml;
+}
 
+initTest();
