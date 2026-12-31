@@ -1,4 +1,4 @@
-// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth
+// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth (Password & Email Link)
 let currentCategory = 'ssc'; // 'ssc', 'jee', 'neet'
 let currentDB = 'ssc';       // 'ssc' or 'jeeneet'
 let selectedExam = null;
@@ -6,7 +6,6 @@ let selectedExam = null;
 // Auth State
 let authMethod = 'password';
 let passMode = 'login';
-let pendingEmail = '';
 
 const PART_SIZE = 25; // 25 questions per part (15 min countdown)
 
@@ -80,7 +79,7 @@ async function openExamRoom(exam) {
   }
 
   subGrid.innerHTML = data.map(s => `
-    <button class="pill-btn" id="sub-${s.id}" onclick="openSubject(${s.id}, '${s.name.replace(/'/g, "\'")}')">
+    <button class="pill-btn" id="sub-${s.id}" onclick="openSubject(${s.id}, '${s.name.replace(/'/g, "\\'")}')">
       ${s.name}
     </button>
   `).join('');
@@ -117,7 +116,7 @@ async function openSubject(subId, subName) {
           <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking</div>
         </div>
         <div class="chapter-actions">
-          <button class="btn btn-primary" onclick="loadParts(${c.id}, '${c.name.replace(/'/g, "\'")}', ${pos}, ${neg})">Test Mode (25Q / 15m)</button>
+          <button class="btn btn-primary" onclick="loadParts(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${pos}, ${neg})">Test Mode (25Q / 15m)</button>
           <a class="btn btn-success" href="test.html?mode=practice&db=${currentDB}&chapter=${c.id}&title=${safeTitle}&pos=${pos}&neg=${neg}">Practice Mode</a>
         </div>
         <div class="parts-row" id="parts-${c.id}" style="display:none;"></div>
@@ -161,15 +160,15 @@ async function loadParts(chapterId, chapterName, pos, neg) {
   box.innerHTML = html;
 }
 
-// --- Dual Auth Modal: Password OR Email OTP ---
+// --- Dual Auth Modal: Password OR Email Link ---
 function setAuthMethod(method) {
   authMethod = method;
   const isPass = method === 'password';
 
   document.getElementById('tab-pass').classList.toggle('active', isPass);
-  document.getElementById('tab-otp').classList.toggle('active', !isPass);
+  document.getElementById('tab-link').classList.toggle('active', !isPass);
   document.getElementById('passwordSection').style.display = isPass ? 'block' : 'none';
-  document.getElementById('otpSection').style.display = isPass ? 'none' : 'block';
+  document.getElementById('linkSection').style.display = isPass ? 'none' : 'block';
   document.getElementById('emailGroup').style.display = 'block';
   document.getElementById('authMsg').textContent = '';
 
@@ -178,8 +177,8 @@ function setAuthMethod(method) {
     document.getElementById('authTitle').textContent = passMode === 'signup' ? 'Create Account' : 'Login with Password';
   } else {
     document.getElementById('nameGroup').style.display = 'block';
-    document.getElementById('authTitle').textContent = 'Login / Sign Up (OTP)';
-    resetOtpForm();
+    document.getElementById('authTitle').textContent = 'Login / Sign Up (Email Link)';
+    resetLinkForm();
   }
 }
 
@@ -207,11 +206,11 @@ function closeAuthModal() {
   document.getElementById('authModal').style.display = 'none';
 }
 
-function resetOtpForm() {
+function resetLinkForm() {
   document.getElementById('emailGroup').style.display = 'block';
   document.getElementById('nameGroup').style.display = 'block';
-  document.getElementById('otpStep1').style.display = 'block';
-  document.getElementById('otpStep2').style.display = 'none';
+  document.getElementById('linkStep1').style.display = 'block';
+  document.getElementById('linkStep2').style.display = 'none';
   document.getElementById('authMsg').textContent = '';
 }
 
@@ -254,7 +253,7 @@ async function submitPasswordAuth() {
   }
 }
 
-async function sendEmailOtp() {
+async function sendMagicLink() {
   const fullName = document.getElementById('authName').value.trim();
   const email = document.getElementById('authEmail').value.trim();
   const msg = document.getElementById('authMsg');
@@ -264,13 +263,13 @@ async function sendEmailOtp() {
     return;
   }
 
-  pendingEmail = email;
-  msg.textContent = 'OTP bheja ja raha hai...';
+  msg.textContent = 'Sign-in link bheja ja raha hai...';
 
   const { error } = await getSupabase('ssc').auth.signInWithOtp({
     email: email,
     options: {
       shouldCreateUser: true,
+      emailRedirectTo: 'https://anujk-code.github.io/Nayan/',
       data: fullName ? { full_name: fullName } : undefined
     }
   });
@@ -283,37 +282,9 @@ async function sendEmailOtp() {
   document.getElementById('sentEmailText').textContent = email;
   document.getElementById('emailGroup').style.display = 'none';
   document.getElementById('nameGroup').style.display = 'none';
-  document.getElementById('otpStep1').style.display = 'none';
-  document.getElementById('otpStep2').style.display = 'block';
-  msg.textContent = 'OTP bhej diya gaya hai! Apna email inbox (ya spam folder) check karein.';
-}
-
-async function verifyEmailOtp() {
-  const token = document.getElementById('authOtp').value.trim();
-  const msg = document.getElementById('authMsg');
-
-  if (!token || token.length < 6) {
-    msg.textContent = 'Kripya 6-digit OTP daalein.';
-    return;
-  }
-
-  msg.textContent = 'OTP verify ho raha hai...';
-
-  const { data, error } = await getSupabase('ssc').auth.verifyOtp({
-    email: pendingEmail,
-    token: token,
-    type: 'email'
-  });
-
-  if (error) {
-    msg.textContent = 'Galat ya expired OTP: ' + error.message;
-    return;
-  }
-
-  closeAuthModal();
-  renderAuthUser(data.user);
-  document.querySelector('main.container').style.display = 'block';
-  selectCategory('ssc');
+  document.getElementById('linkStep1').style.display = 'none';
+  document.getElementById('linkStep2').style.display = 'block';
+  msg.textContent = 'Link bhej diya gaya hai! Apna email check karein.';
 }
 
 async function handleLogout() {
@@ -349,3 +320,4 @@ async function checkSession() {
 
 // Init
 checkSession();
+
