@@ -1,4 +1,4 @@
-// js/admin.js - Admin Uploader Logic
+// js/admin.js - Admin Uploader Logic (with automatic upsert on duplicate questions)
 const statusEl = document.getElementById('status');
 const getDB = () => getSupabase(document.getElementById('dbSelect').value);
 
@@ -62,7 +62,7 @@ async function addChapter() {
 async function saveQuestion() {
   const chapterId = document.getElementById('chapterSelect').value;
   if (!chapterId) {
-    statusEl.textContent = 'Pehle Chapter select ya add karein!';
+    statusEl.textContent = 'Please select or add a chapter first.';
     return;
   }
 
@@ -105,13 +105,17 @@ async function saveQuestion() {
     sol_hi: document.getElementById('solHi').value.trim() || null
   };
 
-  const { error } = await sb.from('questions').insert(payload);
+  // Automatically updates existing question if (chapter_id, q_en) already exists
+  const { error } = await sb
+    .from('questions')
+    .upsert(payload, { onConflict: 'chapter_id,q_en' });
+
   if (error) {
     statusEl.textContent = 'Save Error: ' + error.message;
     return;
   }
 
-  statusEl.textContent = 'Question saved successfully!';
+  statusEl.textContent = 'Question saved / updated successfully!';
   ['qEn', 'qHi', 'optAEn', 'optAHi', 'optBEn', 'optBHi', 'optCEn', 'optCHi', 'optDEn', 'optDHi', 'numericAns', 'solEn', 'solHi'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';

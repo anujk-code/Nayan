@@ -1,13 +1,35 @@
-// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth (Password & Email Link)
+// js/index.js - Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth
 let currentCategory = 'ssc'; // 'ssc', 'jee', 'neet'
 let currentDB = 'ssc';       // 'ssc' or 'jeeneet'
 let selectedExam = null;
+let selectedSubjectName = '';
 
 // Auth State
 let authMethod = 'password';
 let passMode = 'login';
+let pendingEmail = '';
 
-const PART_SIZE = 25; // 25 questions per part (15 min countdown)
+// Exam-specific question limits and maximum durations (in minutes)
+function getExamTiming(category, subjectName) {
+  const cat = (category || 'ssc').toLowerCase();
+  const sub = (subjectName || '').toLowerCase();
+
+  if (cat === 'jee') {
+    if (sub.includes('chem')) return { partSize: 25, minutes: 60, pos: 4, neg: 1 };
+    if (sub.includes('phys')) return { partSize: 25, minutes: 80, pos: 4, neg: 1 };
+    if (sub.includes('math')) return { partSize: 25, minutes: 90, pos: 4, neg: 1 };
+    return { partSize: 25, minutes: 60, pos: 4, neg: 1 };
+  }
+
+  if (cat === 'neet') {
+    if (sub.includes('bio')) return { partSize: 90, minutes: 60, pos: 4, neg: 1 };
+    if (sub.includes('chem')) return { partSize: 45, minutes: 75, pos: 4, neg: 1 };
+    if (sub.includes('phys')) return { partSize: 45, minutes: 90, pos: 4, neg: 1 };
+    return { partSize: 45, minutes: 60, pos: 4, neg: 1 };
+  }
+
+  return { partSize: 25, minutes: 15, pos: 2, neg: 0.5 };
+}
 
 function selectCategory(cat) {
   currentCategory = cat;
@@ -74,7 +96,7 @@ async function openExamRoom(exam) {
   const { data } = await sb.from('subjects').select('*').eq('exam_id', exam.id).order('id');
 
   if (!data || data.length === 0) {
-    subGrid.innerHTML = '<p style="color:#64748b;font-size:14px;">Is exam mein abhi koi subject nahi hai.</p>';
+    subGrid.innerHTML = '<p style="color:#64748b;font-size:14px;">No subjects have been added to this exam yet.</p>';
     return;
   }
 
@@ -86,6 +108,7 @@ async function openExamRoom(exam) {
 }
 
 async function openSubject(subId, subName) {
+  selectedSubjectName = subName;
   document.querySelectorAll('#subjectGrid .pill-btn').forEach(b => b.classList.remove('active'));
   const btn = document.getElementById(`sub-${subId}`);
   if (btn) btn.classList.add('active');
@@ -100,12 +123,14 @@ async function openSubject(subId, subName) {
   const { data } = await sb.from('chapters').select('*').eq('subject_id', subId).order('id');
 
   if (!data || data.length === 0) {
-    chList.innerHTML = '<p style="color:#64748b;font-size:14px;">Is subject mein abhi koi chapter nahi hai.</p>';
+    chList.innerHTML = '<p style="color:#64748b;font-size:14px;">No chapters have been added to this subject yet.</p>';
     return;
   }
 
-  const pos = selectedExam ? selectedExam.correct_marks : 2;
-  const neg = selectedExam ? selectedExam.negative_marks : 0.5;
+  const timing = getExamTiming(currentCategory, subName);
+  const pos = selectedExam ? selectedExam.correct_marks : timing.pos;
+  const neg = selectedExam ? selectedExam.negative_marks : timing.neg;
+  const safeSub = encodeURIComponent(subName);
 
   chList.innerHTML = data.map(c => {
     const safeTitle = encodeURIComponent(c.name);
@@ -116,8 +141,8 @@ async function openSubject(subId, subName) {
           <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking</div>
         </div>
         <div class="chapter-actions">
-          <button class="btn btn-primary" onclick="loadParts(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${pos}, ${neg})">Test Mode (25Q / 15m)</button>
-          <a class="btn btn-success" href="test.html?mode=practice&db=${currentDB}&chapter=${c.id}&title=${safeTitle}&pos=${pos}&neg=${neg}">Practice Mode</a>
+          <button class="btn btn-primary" onclick="loadParts(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${pos}, ${neg})">Test Mode (${timing.partSize}Q / ${timing.minutes}m)</button>
+          <a class="btn btn-success" href="test.html?mode=practice&db=${currentDB}&cat=${currentCategory}&subject=${safeSub}&chapter=${c.id}&title=${safeTitle}&pos=${pos}&neg=${neg}">Practice Mode</a>
         </div>
         <div class="parts-row" id="parts-${c.id}" style="display:none;"></div>
       </div>
@@ -141,34 +166,36 @@ async function loadParts(chapterId, chapterName, pos, neg) {
     .eq('chapter_id', chapterId);
 
   if (error || !count) {
-    box.innerHTML = '<span style="font-size:13px;color:#b45309;">Is chapter mein abhi koi question nahi hai.</span>';
+    box.innerHTML = '<span style="font-size:13px;color:#b45309;">No questions have been added to this chapter yet.</span>';
     return;
   }
 
-  const totalParts = Math.ceil(count / PART_SIZE);
+  const timing = getExamTiming(currentCategory, selectedSubjectName);
+  const totalParts = Math.ceil(count / timing.partSize);
   const safeTitle = encodeURIComponent(chapterName);
+  const safeSub = encodeURIComponent(selectedSubjectName);
   let html = '';
   for (let p = 1; p <= totalParts; p++) {
-    const startQ = (p - 1) * PART_SIZE + 1;
-    const endQ = Math.min(p * PART_SIZE, count);
+    const startQ = (p - 1) * timing.partSize + 1;
+    const endQ = Math.min(p * timing.partSize, count);
     html += `
-      <a class="btn btn-light" style="border:1px solid #cbd5e1;" href="test.html?mode=test&part=${p}&db=${currentDB}&chapter=${chapterId}&title=${safeTitle}&pos=${pos}&neg=${neg}">
-        Part ${p} (Q${startQ}–Q${endQ} • 15 min)
+      <a class="btn btn-light" style="border:1px solid #cbd5e1;" href="test.html?mode=test&part=${p}&db=${currentDB}&cat=${currentCategory}&subject=${safeSub}&chapter=${chapterId}&title=${safeTitle}&pos=${pos}&neg=${neg}">
+        Part ${p} (Q${startQ}–Q${endQ} • ${timing.minutes} min)
       </a>
     `;
   }
   box.innerHTML = html;
 }
 
-// --- Dual Auth Modal: Password OR Email Link ---
+// --- Dual Auth Modal: Password OR Email OTP ---
 function setAuthMethod(method) {
   authMethod = method;
   const isPass = method === 'password';
 
   document.getElementById('tab-pass').classList.toggle('active', isPass);
-  document.getElementById('tab-link').classList.toggle('active', !isPass);
+  document.getElementById('tab-otp').classList.toggle('active', !isPass);
   document.getElementById('passwordSection').style.display = isPass ? 'block' : 'none';
-  document.getElementById('linkSection').style.display = isPass ? 'none' : 'block';
+  document.getElementById('otpSection').style.display = isPass ? 'none' : 'block';
   document.getElementById('emailGroup').style.display = 'block';
   document.getElementById('authMsg').textContent = '';
 
@@ -177,8 +204,8 @@ function setAuthMethod(method) {
     document.getElementById('authTitle').textContent = passMode === 'signup' ? 'Create Account' : 'Login with Password';
   } else {
     document.getElementById('nameGroup').style.display = 'block';
-    document.getElementById('authTitle').textContent = 'Login / Sign Up (Email Link)';
-    resetLinkForm();
+    document.getElementById('authTitle').textContent = 'Login / Sign Up (OTP)';
+    resetOtpForm();
   }
 }
 
@@ -191,8 +218,8 @@ function togglePassMode() {
   btn.textContent = isSignup ? 'Create Account' : 'Login with Password';
   btn.className = isSignup ? 'btn btn-success btn-block' : 'btn btn-primary btn-block';
   document.getElementById('passToggleText').innerHTML = isSignup
-    ? `Pehle se account hai? <button type="button" onclick="togglePassMode()">Login</button>`
-    : `Naye user hain? <button type="button" onclick="togglePassMode()">Create Account</button>`;
+    ? `Already have an account? <button type="button" onclick="togglePassMode()">Login</button>`
+    : `New user? <button type="button" onclick="togglePassMode()">Create Account</button>`;
   document.getElementById('authMsg').textContent = '';
 }
 
@@ -206,11 +233,11 @@ function closeAuthModal() {
   document.getElementById('authModal').style.display = 'none';
 }
 
-function resetLinkForm() {
+function resetOtpForm() {
   document.getElementById('emailGroup').style.display = 'block';
   document.getElementById('nameGroup').style.display = 'block';
-  document.getElementById('linkStep1').style.display = 'block';
-  document.getElementById('linkStep2').style.display = 'none';
+  document.getElementById('otpStep1').style.display = 'block';
+  document.getElementById('otpStep2').style.display = 'none';
   document.getElementById('authMsg').textContent = '';
 }
 
@@ -221,13 +248,13 @@ async function submitPasswordAuth() {
   const msg = document.getElementById('authMsg');
 
   if (!email || password.length < 6) {
-    msg.textContent = 'Sahi email aur kam se kam 6 digit ka password daalein.';
+    msg.textContent = 'Please enter a valid email and a password of at least 6 characters.';
     return;
   }
 
   if (passMode === 'signup') {
-    if (!fullName) { msg.textContent = 'Kripya apna poora naam likhein.'; return; }
-    msg.textContent = 'Account banaya ja raha hai...';
+    if (!fullName) { msg.textContent = 'Please enter your full name.'; return; }
+    msg.textContent = 'Creating account...';
     const { data, error } = await getSupabase('ssc').auth.signUp({
       email,
       password,
@@ -240,7 +267,7 @@ async function submitPasswordAuth() {
       document.querySelector('main.container').style.display = 'block';
       selectCategory('ssc');
     } else {
-      msg.textContent = 'Account ban gaya! Ab apna email verify karein ya Login karein.';
+      msg.textContent = 'Account created! Please verify your email or log in.';
     }
   } else {
     msg.textContent = 'Logging in...';
@@ -253,23 +280,23 @@ async function submitPasswordAuth() {
   }
 }
 
-async function sendMagicLink() {
+async function sendEmailOtp() {
   const fullName = document.getElementById('authName').value.trim();
   const email = document.getElementById('authEmail').value.trim();
   const msg = document.getElementById('authMsg');
 
   if (!email) {
-    msg.textContent = 'Kripya apna sahi email address daalein.';
+    msg.textContent = 'Please enter a valid email address.';
     return;
   }
 
-  msg.textContent = 'Sign-in link bheja ja raha hai...';
+  pendingEmail = email;
+  msg.textContent = 'Sending OTP...';
 
   const { error } = await getSupabase('ssc').auth.signInWithOtp({
     email: email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: 'https://anujk-code.github.io/Nayan/',
       data: fullName ? { full_name: fullName } : undefined
     }
   });
@@ -282,9 +309,37 @@ async function sendMagicLink() {
   document.getElementById('sentEmailText').textContent = email;
   document.getElementById('emailGroup').style.display = 'none';
   document.getElementById('nameGroup').style.display = 'none';
-  document.getElementById('linkStep1').style.display = 'none';
-  document.getElementById('linkStep2').style.display = 'block';
-  msg.textContent = 'Link bhej diya gaya hai! Apna email check karein.';
+  document.getElementById('otpStep1').style.display = 'none';
+  document.getElementById('otpStep2').style.display = 'block';
+  msg.textContent = 'OTP sent! Please check your email inbox (or spam folder).';
+}
+
+async function verifyEmailOtp() {
+  const token = document.getElementById('authOtp').value.trim();
+  const msg = document.getElementById('authMsg');
+
+  if (!token || token.length < 6) {
+    msg.textContent = 'Please enter the 6-digit OTP.';
+    return;
+  }
+
+  msg.textContent = 'Verifying OTP...';
+
+  const { data, error } = await getSupabase('ssc').auth.verifyOtp({
+    email: pendingEmail,
+    token: token,
+    type: 'email'
+  });
+
+  if (error) {
+    msg.textContent = 'Invalid or expired OTP: ' + error.message;
+    return;
+  }
+
+  closeAuthModal();
+  renderAuthUser(data.user);
+  document.querySelector('main.container').style.display = 'block';
+  selectCategory('ssc');
 }
 
 async function handleLogout() {
@@ -320,4 +375,3 @@ async function checkSession() {
 
 // Init
 checkSession();
-

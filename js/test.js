@@ -1,15 +1,35 @@
-// js/test.js - Dual-Save Test Mode (25Q / 15m Parts + Supabase & LocalStorage) + Practice Mode (Instant Check + 30-Day LocalStorage Only)
+// js/test.js - Dual-Save Test Mode (Exam-specific Parts & Timers + Supabase & LocalStorage) + Practice Mode (Instant Check + 30-Day LocalStorage Only)
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode') === 'practice' ? 'practice' : 'test';
 const partNo = parseInt(params.get('part') || '1', 10);
 const dbKey = params.get('db') || 'ssc';
+const catKey = (params.get('cat') || dbKey).toLowerCase();
+const subjectName = (params.get('subject') || '').toLowerCase();
 const chapterId = params.get('chapter');
 const testTitle = params.get('title') || 'Practice Test';
-const posMarks = parseFloat(params.get('pos') || '2');
-const negMarks = parseFloat(params.get('neg') || '0.5');
 
-const PART_SIZE = 25;
-const TEST_DURATION_SEC = 15 * 60; // 15 minutes
+// Resolve exam-specific question limit, max duration (minutes), and marking scheme
+function resolveExamConfig(cat, sub) {
+  if (cat === 'jee') {
+    if (sub.includes('chem')) return { questions: 25, minutes: 60, plus: 4, minus: 1 };
+    if (sub.includes('phys')) return { questions: 25, minutes: 80, plus: 4, minus: 1 };
+    if (sub.includes('math')) return { questions: 25, minutes: 90, plus: 4, minus: 1 };
+    return { questions: 25, minutes: 60, plus: 4, minus: 1 };
+  }
+  if (cat === 'neet') {
+    if (sub.includes('bio')) return { questions: 90, minutes: 60, plus: 4, minus: 1 };
+    if (sub.includes('chem')) return { questions: 45, minutes: 75, plus: 4, minus: 1 };
+    if (sub.includes('phys')) return { questions: 45, minutes: 90, plus: 4, minus: 1 };
+    return { questions: 45, minutes: 60, plus: 4, minus: 1 };
+  }
+  return { questions: 25, minutes: 15, plus: 2, minus: 0.5 };
+}
+
+const examCfg = resolveExamConfig(catKey, subjectName);
+const posMarks = parseFloat(params.get('pos') || String(examCfg.plus));
+const negMarks = parseFloat(params.get('neg') || String(examCfg.minus));
+const PART_SIZE = examCfg.questions;
+const TEST_DURATION_SEC = examCfg.minutes * 60;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 let currentUser = null;
@@ -22,6 +42,14 @@ let voteStats = {};
 let votedSet = new Set();
 let remainingSec = TEST_DURATION_SEC;
 let timerInterval = null;
+
+function formatTimer(totalSec) {
+  const sec = Math.max(0, totalSec);
+  const h = Math.floor(sec / 3600);
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return h > 0 ? `${String(h).padStart(2, '0')}:${m}:${s}` : `${m}:${s}`;
+}
 
 // Setup UI badges by mode
 const modeBadge = document.getElementById('modeBadge');
@@ -37,7 +65,7 @@ if (mode === 'practice') {
 } else {
   modeBadge.textContent = `TEST • PART ${partNo}`;
   document.getElementById('testTitle').textContent = `${testTitle} — Part ${partNo}`;
-  document.getElementById('timer').textContent = '15:00';
+  document.getElementById('timer').textContent = formatTimer(TEST_DURATION_SEC);
 }
 document.getElementById('marksBadge').textContent = `+${posMarks.toFixed(1)} | -${negMarks.toFixed(1)}`;
 
@@ -89,36 +117,33 @@ function startCountdown() {
     updateTimerUI();
     if (remainingSec <= 0) {
       clearInterval(timerInterval);
-      alert('Time up! Test automatically submit ho raha hai.');
+      alert('Time is up! Your test is being submitted automatically.');
       submitTest();
     }
   }, 1000);
 }
 
 function updateTimerUI() {
-  const sec = Math.max(0, remainingSec);
-  const m = String(Math.floor(sec / 60)).padStart(2, '0');
-  const s = String(sec % 60).padStart(2, '0');
-  document.getElementById('timer').textContent = `${m}:${s}`;
+  document.getElementById('timer').textContent = formatTimer(remainingSec);
 }
 
 function toggleLang() {
   lang = lang === 'en' ? 'hi' : 'en';
-  document.getElementById('langBtn').textContent = lang === 'en' ? 'EN | हि' : 'हि | EN';
+  document.getElementById('langBtn').textContent = lang === 'en' ? 'EN | HI' : 'HI | EN';
   renderQuestion();
 }
 
 async function initTest() {
   const { data: authData } = await getSupabase('ssc').auth.getUser();
   if (!authData || !authData.user) {
-    alert('Please login first!');
+    alert('Please login first.');
     window.location.href = 'index.html';
     return;
   }
   currentUser = authData.user;
 
   if (!chapterId) {
-    document.getElementById('qText').textContent = 'Chapter ID missing! Home page se open karein.';
+    document.getElementById('qText').textContent = 'Chapter ID is missing. Please open from the home page.';
     return;
   }
 
@@ -126,7 +151,7 @@ async function initTest() {
   const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('id');
 
   if (error || !data || data.length === 0) {
-    document.getElementById('qText').textContent = 'Is chapter mein abhi koi question nahi hai.';
+    document.getElementById('qText').textContent = 'No questions have been added to this chapter yet.';
     return;
   }
 
@@ -134,7 +159,7 @@ async function initTest() {
     const startIdx = (partNo - 1) * PART_SIZE;
     questions = data.slice(startIdx, startIdx + PART_SIZE);
     if (questions.length === 0) {
-      document.getElementById('qText').textContent = `Part ${partNo} mein koi question nahi hai.`;
+      document.getElementById('qText').textContent = `No questions found in Part ${partNo}.`;
       return;
     }
     startCountdown();
@@ -213,7 +238,7 @@ function renderQuestion() {
       const solText = (lang === 'hi' ? (q.sol_hi || q.sol_en) : (q.sol_en || q.sol_hi)) || 'No solution added.';
       practiceSolBox.className = `sol-box ${isRight ? 'correct' : 'wrong'}`;
       practiceSolBox.innerHTML = `
-        <strong>${isRight ? 'Sahi Jawab! (Correct)' : 'Galat Jawab! (Wrong)'}</strong> — Correct Option: ${q.correct_ans}
+        <strong>${isRight ? 'Correct Answer!' : 'Incorrect Answer!'}</strong> — Correct Option: ${q.correct_ans}
         <div style="margin-top:4px;">${solText}</div>
       `;
       practiceSolBox.style.display = 'block';
@@ -324,7 +349,7 @@ function renderPalette() {
 async function submitTest() {
   clearInterval(timerInterval);
   const elapsedSec = TEST_DURATION_SEC - remainingSec;
-  const timeTaken = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+  const timeTaken = formatTimer(elapsedSec);
 
   let correct = 0;
   let wrong = 0;
@@ -370,7 +395,7 @@ async function submitTest() {
   const totalMarks = questions.length * posMarks;
   const accuracy = (correct + wrong) > 0 ? parseFloat(((correct / (correct + wrong)) * 100).toFixed(1)) : 0;
 
-  // 1. Always save FULL report + details in Local Device (localStorage)
+  // 1. Always save full report and details in localStorage
   const reportObj = {
     user_id: currentUser ? currentUser.id : null,
     user_email: currentUser ? currentUser.email : null,
@@ -390,7 +415,7 @@ async function submitTest() {
 
   saveLocalTestReport({ ...reportObj, details: detailedAnswers });
 
-  // 2. Simultaneously save summary report to Supabase (for 30 days)
+  // 2. Simultaneously save summary report to Supabase
   const saveStatus = document.getElementById('saveStatus');
   saveStatus.textContent = 'Saving report to device & server...';
 
@@ -402,7 +427,7 @@ async function submitTest() {
       saveStatus.textContent = 'Saved on this device! (Server note: ' + error.message + ')';
     } else {
       saveStatus.style.color = '#047857';
-      saveStatus.textContent = 'Report saved on BOTH this device & Supabase server!';
+      saveStatus.textContent = 'Report saved on both this device and the Supabase server!';
     }
   } catch (e) {
     saveStatus.style.color = '#b45309';
