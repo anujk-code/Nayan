@@ -1,4 +1,4 @@
-// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter Flow + Auth
+// js/index.js - 3-Box Category -> Exam Room -> Subject -> Chapter Flow + Auth Lock
 let currentCategory = 'ssc'; // 'ssc', 'jee', 'neet'
 let currentDB = 'ssc';       // 'ssc' or 'jeeneet'
 let selectedExam = null;
@@ -8,7 +8,8 @@ function selectCategory(cat) {
   currentDB = cat === 'ssc' ? 'ssc' : 'jeeneet';
 
   ['ssc', 'jee', 'neet'].forEach(c => {
-    document.getElementById(`cat-${c}`).classList.toggle('active', c === cat);
+    const el = document.getElementById(`cat-${c}`);
+    if (el) el.classList.toggle('active', c === cat);
   });
 
   document.getElementById('subjectCard').style.display = 'none';
@@ -112,7 +113,7 @@ async function openSubject(subId, subName) {
   `).join('');
 }
 
-// --- Simple Auth (Using ssc-test-db Supabase Auth) ---
+// --- Auth Modal & Login Lock (Using ssc-test-db Supabase Auth) ---
 function openAuthModal() {
   document.getElementById('authModal').style.display = 'flex';
   document.getElementById('authMsg').textContent = '';
@@ -129,7 +130,10 @@ async function handleSignup() {
   msg.textContent = 'Creating account...';
 
   const { error } = await getSupabase('ssc').auth.signUp({ email, password });
-  if (error) { msg.textContent = error.message; return; }
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
   msg.textContent = 'Signup successful! Ab Login karein (ya email verify karein).';
 }
 
@@ -140,15 +144,22 @@ async function handleLogin() {
   msg.textContent = 'Logging in...';
 
   const { data, error } = await getSupabase('ssc').auth.signInWithPassword({ email, password });
-  if (error) { msg.textContent = error.message; return; }
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
   closeAuthModal();
   renderAuthUser(data.user);
+  document.querySelector('main.container').style.display = 'block';
+  selectCategory('ssc');
 }
 
 async function handleLogout() {
   await getSupabase('ssc').auth.signOut();
   document.getElementById('authArea').innerHTML =
     `<button class="btn btn-primary" style="padding:7px 14px;font-size:13px;" onclick="openAuthModal()">Sign Up / Login</button>`;
+  document.querySelector('main.container').style.display = 'none';
+  openAuthModal();
 }
 
 function renderAuthUser(user) {
@@ -162,10 +173,18 @@ function renderAuthUser(user) {
 
 async function checkSession() {
   const { data } = await getSupabase('ssc').auth.getUser();
-  if (data && data.user) renderAuthUser(data.user);
+  if (data && data.user) {
+    renderAuthUser(data.user);
+    closeAuthModal();
+    document.querySelector('main.container').style.display = 'block';
+    selectCategory('ssc');
+  } else {
+    document.querySelector('main.container').style.display = 'none';
+    openAuthModal();
+  }
 }
 
 // Init
 checkSession();
-selectCategory('ssc');
+
 
