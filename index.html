@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Test Series Portal — SSC, JEE &amp; NEET</title>
+  <title>ExamPrep Test Series — SSC, JEE &amp; NEET</title>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
@@ -11,38 +11,68 @@
 <body>
   <header class="topbar">
     <h1>ExamPrep Test Series</h1>
-    <a href="admin.html">Admin Panel</a>
+    <div id="authArea">
+      <button class="btn btn-primary" style="padding:7px 14px;font-size:13px;" onclick="openAuthModal()">Sign Up / Login</button>
+    </div>
   </header>
 
   <main class="container">
+    <!-- 1. Top 3 Category Boxes -->
+    <div class="category-grid">
+      <div class="cat-box active" id="cat-ssc" onclick="selectCategory('ssc')">
+        <div class="cat-title">SSC</div>
+        <div class="cat-sub">CGL • CHSL • MTS</div>
+      </div>
+      <div class="cat-box" id="cat-jee" onclick="selectCategory('jee')">
+        <div class="cat-title">JEE</div>
+        <div class="cat-sub">JEE Main • Adv</div>
+      </div>
+      <div class="cat-box" id="cat-neet" onclick="selectCategory('neet')">
+        <div class="cat-title">NEET</div>
+        <div class="cat-sub">Medical Entrance</div>
+      </div>
+    </div>
+
+    <!-- 2. Exam Rooms (e.g. SSC CGL, SSC CHSL) -->
     <div class="card">
-      <div class="tabs">
-        <button class="tab-btn active" id="tab-ssc" onclick="switchDB('ssc')">SSC Exams</button>
-        <button class="tab-btn" id="tab-jeeneet" onclick="switchDB('jeeneet')">JEE / NEET</button>
-      </div>
-
-      <div class="row">
-        <div>
-          <label for="examSelect">Select Exam</label>
-          <select id="examSelect" onchange="loadSubjects()"></select>
-        </div>
-        <div>
-          <label for="subjectSelect">Select Subject</label>
-          <select id="subjectSelect" onchange="loadChapters()"></select>
-        </div>
-      </div>
-
+      <h3 id="roomHeading">Select Exam Room</h3>
+      <div id="examRooms" class="pill-grid"></div>
       <div id="statusMsg" class="status-msg"></div>
     </div>
 
-    <div class="card">
-      <h3>Available Chapters</h3>
-      <div id="chapterList" class="chapter-list">
-        <p style="color:#64748b;font-size:14px;">Exam aur Subject select karein.</p>
-      </div>
+    <!-- 3. Subjects -->
+    <div class="card" id="subjectCard" style="display:none;">
+      <h3>Select Subject</h3>
+      <div id="subjectGrid" class="pill-grid"></div>
+    </div>
+
+    <!-- 4. Chapter-wise Tests -->
+    <div class="card" id="chapterCard" style="display:none;">
+      <h3 id="chapterHeading">Chapter-wise Tests</h3>
+      <div id="chapterList" class="chapter-list"></div>
     </div>
   </main>
+
+  <!-- Simple Auth Modal -->
+  <div class="modal-backdrop" id="authModal" style="display:none;">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 id="authTitle">Login / Sign Up</h3>
+        <button class="btn btn-light" style="padding:4px 10px;" onclick="closeAuthModal()">✕</button>
+      </div>
+      <label for="authEmail">Email</label>
+      <input type="email" id="authEmail" placeholder="you@example.com" />
+      <label for="authPassword">Password (min 6 chars)</label>
+      <input type="password" id="authPassword" placeholder="••••••" />
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="handleLogin()">Login</button>
+        <button class="btn btn-success" style="flex:1;" onclick="handleSignup()">Sign Up</button>
+      </div>
+      <div id="authMsg" class="status-msg"></div>
+    </div>
+  </div>
 
   <script src="js/index.js"></script>
 </body>
 </html>
+
