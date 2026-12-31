@@ -105,10 +105,10 @@ async function saveQuestion() {
     sol_hi: document.getElementById('solHi').value.trim() || null
   };
 
-  // Automatically updates existing question if (chapter_id, q_en) already exists
+  // Automatically updates existing question if (chapter_id, q_en, opt_a_en) already exists
   const { error } = await sb
     .from('questions')
-    .upsert(payload, { onConflict: 'chapter_id,q_en' });
+    .upsert(payload, { onConflict: 'chapter_id,q_en,opt_a_en' });
 
   if (error) {
     statusEl.textContent = 'Save Error: ' + error.message;
