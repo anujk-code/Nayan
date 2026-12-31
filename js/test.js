@@ -1,4 +1,4 @@
-// js/test.js - CBT Engine with Live Option Percentages
+// js/test.js - CBT Engine with Login Lock, Live Option Percentages & Color-coded Results
 const params = new URLSearchParams(window.location.search);
 const dbKey = params.get('db') || 'ssc';
 const chapterId = params.get('chapter');
@@ -35,10 +35,19 @@ function toggleLang() {
 }
 
 async function initTest() {
+  // Login check: bina login kiye direct link se test nahi khulega
+  const { data: authData } = await getSupabase('ssc').auth.getUser();
+  if (!authData || !authData.user) {
+    alert('Please login first to start the test!');
+    window.location.href = 'index.html';
+    return;
+  }
+
   if (!chapterId) {
     document.getElementById('qText').textContent = 'Chapter ID missing! Home page se test start karein.';
     return;
   }
+
   const sb = getSupabase(dbKey);
   const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('id');
 
@@ -154,7 +163,7 @@ function saveNumeric() {
 function markReview() {
   const q = questions[currentIndex];
   states[q.id] = 'review';
-  saveAndNext(false);
+  saveAndNext();
 }
 
 function clearResponse() {
@@ -214,9 +223,15 @@ function submitTest() {
       status = 'Wrong';
     }
 
+    let boxClass = status.toLowerCase(); // 'correct', 'wrong', ya 'skipped'
+    if (states[q.id] === 'review') {
+      boxClass = 'review';
+      status += ' • Marked Review';
+    }
+
     const solText = (lang === 'hi' ? (q.sol_hi || q.sol_en) : (q.sol_en || q.sol_hi)) || 'No solution added.';
     solHtml += `
-      <div class="sol-box">
+      <div class="sol-box ${boxClass}">
         <strong>Q${idx + 1} (${status})</strong> — Your Ans: ${userAns || '-'} | Correct: ${rightAns || '-'}
         <div style="margin-top:4px;">${solText}</div>
       </div>
@@ -228,12 +243,5 @@ function submitTest() {
   document.getElementById('questionCard').style.display = 'none';
   document.getElementById('paletteCard').style.display = 'none';
   document.getElementById('resultCard').style.display = 'block';
-  document.getElementById('resultSummary').innerHTML = `
-    <p><strong>Score:</strong> ${score.toFixed(2)} / ${(questions.length * posMarks).toFixed(2)}</p>
-    <p><strong>Correct:</strong> ${correct} | <strong>Wrong:</strong> ${wrong} | <strong>Skipped:</strong> ${skipped}</p>
-    <p><strong>Accuracy:</strong> ${accuracy}% | <strong>Time:</strong> ${document.getElementById('timer').textContent}</p>
-  `;
-  document.getElementById('solutionsList').innerHTML = solHtml;
-}
+  document.getElementById('resultSummary').
 
-initTest();
