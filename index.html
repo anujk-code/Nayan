@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Test Series Portal — SSC, JEE &amp; NEET</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>ExamPrep Test Series</h1>
+    <a href="admin.html">Admin Panel</a>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-ssc" onclick="switchDB('ssc')">SSC Exams</button>
+        <button class="tab-btn" id="tab-jeeneet" onclick="switchDB('jeeneet')">JEE / NEET</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="examSelect">Select Exam</label>
+          <select id="examSelect" onchange="loadSubjects()"></select>
+        </div>
+        <div>
+          <label for="subjectSelect">Select Subject</label>
+          <select id="subjectSelect" onchange="loadChapters()"></select>
+        </div>
+      </div>
+
+      <div id="statusMsg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <h3>Available Chapters</h3>
+      <div id="chapterList" class="chapter-list">
+        <p style="color:#64748b;font-size:14px;">Exam aur Subject select karein.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/index.js"></script>
+</body>
+</html>
