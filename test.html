@@ -14,7 +14,7 @@
     <a href="index.html">Exit</a>
   </header>
 
-  <main class="container">
+  <main class="test-container">
     <!-- Top Info Bar -->
     <div class="test-header">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -23,50 +23,57 @@
       </div>
       <div style="display:flex;gap:10px;align-items:center;">
         <span class="timer-badge" id="timer">15:00</span>
-        <button class="lang-btn" id="langBtn" onclick="toggleLang()">EN | हि</button>
+        <button class="lang-btn" id="langBtn" onclick="toggleLang()">EN | HI</button>
       </div>
     </div>
 
-    <!-- Question Card -->
-    <div class="card" id="questionCard">
-      <div class="q-meta">
-        <strong id="qNumber">Question No. 1</strong>
-        <span class="marks-badge" id="marksBadge">+2.0 | -0.5</span>
-      </div>
+    <!-- Responsive Two-Column Layout (Mobile: Stacked | Tablet/Desktop: Side-by-Side) -->
+    <div class="test-layout">
+      <!-- Left Column: Question Card -->
+      <section class="question-section">
+        <div class="card" id="questionCard">
+          <div class="q-meta">
+            <strong id="qNumber">Question No. 1</strong>
+            <span class="marks-badge" id="marksBadge">+2.0 | -0.5</span>
+          </div>
 
-      <div id="qText" class="q-text">Loading question...</div>
-      <img id="qImg" class="q-img" style="display:none;" alt="Question Diagram" />
+          <div id="qText" class="q-text">Loading question...</div>
+          <img id="qImg" class="q-img" style="display:none;" alt="Question Diagram" />
 
-      <div id="optionsContainer"></div>
-      <div id="practiceSolBox" class="sol-box" style="display:none;"></div>
+          <div id="optionsContainer"></div>
+          <div id="practiceSolBox" class="sol-box" style="display:none;"></div>
 
-      <div id="numericContainer" style="display:none;">
-        <label for="numInput">Enter Numerical Answer:</label>
-        <input type="text" id="numInput" placeholder="e.g. 12.5" oninput="saveNumeric()" />
-      </div>
+          <div id="numericContainer" style="display:none;">
+            <label for="numInput">Enter Numerical Answer:</label>
+            <input type="text" id="numInput" placeholder="e.g. 12.5" oninput="saveNumeric()" />
+          </div>
 
-      <div class="action-row">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-purple" id="reviewBtn" onclick="markReview()">Mark for Review</button>
-          <button class="btn btn-light" onclick="clearResponse()">Clear</button>
+          <div class="action-row">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-purple" id="reviewBtn" onclick="markReview()">Mark for Review</button>
+              <button class="btn btn-light" onclick="clearResponse()">Clear</button>
+            </div>
+            <button class="btn btn-success" onclick="saveAndNext()">Save &amp; Next &rarr;</button>
+          </div>
         </div>
-        <button class="btn btn-success" onclick="saveAndNext()">Save &amp; Next →</button>
-      </div>
-    </div>
+      </section>
 
-    <!-- Palette Card -->
-    <div class="card" id="paletteCard">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <strong>Question Palette</strong>
-        <button class="btn btn-danger" id="submitBtn" onclick="submitTest()">Submit Test</button>
-      </div>
-      <div id="paletteGrid" class="palette-grid"></div>
-      <div class="legend">
-        <span><span class="dot" style="background:#10b981;"></span>Answered</span>
-        <span><span class="dot" style="background:#ef4444;"></span>Not Answered</span>
-        <span><span class="dot" style="background:#8b5cf6;"></span>Marked Review</span>
-        <span><span class="dot" style="background:#e2e8f0;"></span>Not Visited</span>
-      </div>
+      <!-- Right Column: Question Palette Card -->
+      <aside class="palette-section">
+        <div class="card" id="paletteCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <strong>Question Palette</strong>
+            <button class="btn btn-danger" id="submitBtn" onclick="submitTest()">Submit Test</button>
+          </div>
+          <div id="paletteGrid" class="palette-grid"></div>
+          <div class="legend">
+            <span><span class="dot" style="background:#10b981;"></span>Answered</span>
+            <span><span class="dot" style="background:#ef4444;"></span>Not Answered</span>
+            <span><span class="dot" style="background:#8b5cf6;"></span>Marked Review</span>
+            <span><span class="dot" style="background:#e2e8f0;"></span>Not Visited</span>
+          </div>
+        </div>
+      </aside>
     </div>
 
     <!-- Result Card (Test Mode Only) -->

@@ -33,7 +33,7 @@
       </div>
     </div>
 
-    <!-- 2. Exam Rooms (e.g. SSC CGL, SSC CHSL) -->
+    <!-- 2. Exam Rooms -->
     <div class="card">
       <h3 id="roomHeading">Select Exam Room</h3>
       <div id="examRooms" class="pill-grid"></div>
@@ -53,7 +53,7 @@
     </div>
   </main>
 
-  <!-- Auth Modal (Dual: Password OR Email Link) -->
+  <!-- Auth Modal (Dual: Password OR Email OTP) -->
   <div class="modal-backdrop" id="authModal" style="display:none;">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -62,12 +62,12 @@
 
       <div class="tabs" style="margin-top:12px;margin-bottom:8px;">
         <button class="tab-btn active" id="tab-pass" onclick="setAuthMethod('password')">Password</button>
-        <button class="tab-btn" id="tab-link" onclick="setAuthMethod('link')">Email Link</button>
+        <button class="tab-btn" id="tab-otp" onclick="setAuthMethod('otp')">Email OTP</button>
       </div>
 
       <div id="nameGroup" style="display:none;">
         <label for="authName">Full Name</label>
-        <input type="text" id="authName" placeholder="Apna poora naam likhein" />
+        <input type="text" id="authName" placeholder="Enter your full name" />
       </div>
 
       <div id="emailGroup">
@@ -82,20 +82,23 @@
         <button class="btn btn-primary btn-block" id="passSubmitBtn" onclick="submitPasswordAuth()">Login with Password</button>
 
         <div class="auth-switch-link" id="passToggleText">
-          Naye user hain? <button type="button" onclick="togglePassMode()">Create Account</button>
+          New user? <button type="button" onclick="togglePassMode()">Create Account</button>
         </div>
       </div>
 
-      <div id="linkSection" style="display:none;">
-        <div id="linkStep1">
-          <button class="btn btn-primary btn-block" onclick="sendMagicLink()">Send Sign-In Link</button>
+      <div id="otpSection" style="display:none;">
+        <div id="otpStep1">
+          <button class="btn btn-primary btn-block" onclick="sendEmailOtp()">Send 6-Digit OTP</button>
         </div>
 
-        <div id="linkStep2" style="display:none;">
+        <div id="otpStep2" style="display:none;">
           <p style="font-size:13px;color:#475569;margin-top:10px;">
-            Humne <strong id="sentEmailText"></strong> par ek <strong>Sign-In Link</strong> bheja hai. Apna email inbox (ya spam folder) kholkar us link par click karein — aap seedha login ho jayenge.
+            We have sent a 6-digit OTP to <strong id="sentEmailText"></strong>.
           </p>
-          <button class="btn btn-light btn-block" style="margin-top:10px;" onclick="resetLinkForm()">Change Email / Resend</button>
+          <label for="authOtp">Enter 6-Digit OTP</label>
+          <input type="text" id="authOtp" placeholder="123456" maxlength="6" />
+          <button class="btn btn-success btn-block" onclick="verifyEmailOtp()">Verify &amp; Login</button>
+          <button class="btn btn-light btn-block" style="margin-top:8px;" onclick="resetOtpForm()">Change Email / Resend</button>
         </div>
       </div>
 
@@ -106,4 +109,3 @@
   <script src="js/index.js"></script>
 </body>
 </html>
-
