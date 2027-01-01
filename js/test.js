@@ -1,4 +1,4 @@
-// js/test.js - Dual-Save Test Mode (Exam-specific Parts & Timers + Supabase & LocalStorage) + Practice Mode (Instant Check + 30-Day LocalStorage Only)
+// js/test.js - NayanPrep Test Series CBT Engine (Dual-Save Test Mode + Practice Mode + Direct URL Lock Check)
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode') === 'practice' ? 'practice' : 'test';
 const partNo = parseInt(params.get('part') || '1', 10);
@@ -8,7 +8,6 @@ const subjectName = (params.get('subject') || '').toLowerCase();
 const chapterId = params.get('chapter');
 const testTitle = params.get('title') || 'Practice Test';
 
-// Resolve exam-specific question limit, max duration (minutes), and marking scheme
 function resolveExamConfig(cat, sub) {
   if (cat === 'jee') {
     if (sub.includes('chem')) return { questions: 25, minutes: 60, plus: 4, minus: 1 };
@@ -51,19 +50,17 @@ function formatTimer(totalSec) {
   return h > 0 ? `${String(h).padStart(2, '0')}:${m}:${s}` : `${m}:${s}`;
 }
 
-// Setup UI badges by mode
 const modeBadge = document.getElementById('modeBadge');
 if (mode === 'practice') {
   modeBadge.textContent = 'PRACTICE';
   modeBadge.style.background = '#10b981';
-  document.getElementById('pageHeaderTitle').textContent = 'Practice Mode (Device Saved)';
+  document.getElementById('pageHeaderTitle').textContent = 'NayanPrep — Practice Mode';
   document.getElementById('testTitle').textContent = testTitle;
   document.getElementById('timer').textContent = 'No Timer';
   document.getElementById('reviewBtn').style.display = 'none';
   document.getElementById('submitBtn').textContent = 'Finish Practice';
   document.getElementById('submitBtn').onclick = () => { window.location.href = 'index.html'; };
 
-  // Update palette legend for Practice Mode
   const legend = document.querySelector('.legend');
   if (legend) {
     legend.innerHTML = `
@@ -80,9 +77,8 @@ if (mode === 'practice') {
 }
 document.getElementById('marksBadge').textContent = `+${posMarks.toFixed(1)} | -${negMarks.toFixed(1)}`;
 
-// --- LocalStorage Helpers ---
-const PRACTICE_STORAGE_KEY = `examprep_practice_${dbKey}_${chapterId}`;
-const TEST_REPORTS_KEY = 'examprep_test_reports_local';
+const PRACTICE_STORAGE_KEY = `nayanprep_practice_${dbKey}_${chapterId}`;
+const TEST_REPORTS_KEY = 'nayanprep_test_reports_local';
 
 function loadLocalPractice() {
   try {
@@ -144,6 +140,29 @@ function toggleLang() {
   renderQuestion();
 }
 
+// Security check: block direct URL access to chapter 3+ for free users
+async function verifyChapterAccess(user, sb) {
+  try {
+    const { data: chRow } = await sb.from('chapters').select('id, subject_id').eq('id', chapterId).maybeSingle();
+    if (!chRow) return true;
+    const { data: sibs } = await sb.from('chapters').select('id').eq('subject_id', chRow.subject_id).order('id');
+    const idx = (sibs || []).findIndex(c => String(c.id) === String(chapterId));
+    if (idx < FREE_CHAPTERS_LIMIT) return true;
+
+    const { data: sub } = await getSupabase('ssc')
+      .from('subscriptions')
+      .select('status, expires_at')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle();
+
+    return !!sub;
+  } catch {
+    return true;
+  }
+}
+
 async function initTest() {
   const { data: authData } = await getSupabase('ssc').auth.getUser();
   if (!authData || !authData.user) {
@@ -159,6 +178,13 @@ async function initTest() {
   }
 
   const sb = getSupabase(dbKey);
+  const allowed = await verifyChapterAccess(currentUser, sb);
+  if (!allowed) {
+    alert('This chapter is locked. Please upgrade to NayanPrep Pro (₹29 / ₹49) from the home page.');
+    window.location.href = 'index.html';
+    return;
+  }
+
   const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('id');
 
   if (error || !data || data.length === 0) {
@@ -280,11 +306,7 @@ async function selectOption(opt) {
   if (!votedSet.has(q.id)) {
     votedSet.add(q.id);
     const sb = getSupabase(dbKey);
-    const { data, error } = await sb.rpc('record_option_vote', {
-      q_id: q.id,
-      opt: opt
-    });
-
+    const { data, error } = await sb.rpc('record_option_vote', { q_id: q.id, opt: opt });
     if (!error && data && data.length > 0) {
       const stats = data[0];
       voteStats[q.id] = stats;
@@ -355,12 +377,11 @@ function renderPalette() {
       if (userAns) {
         const rightAns = q.q_type === 'numerical' ? q.numeric_ans : q.correct_ans;
         const isCorrect = String(userAns).trim().toLowerCase() === String(rightAns).trim().toLowerCase();
-        cls += isCorrect ? ' answered' : ' not-answered'; // Green = Correct, Red = Incorrect
+        cls += isCorrect ? ' answered' : ' not-answered';
       } else if (states[q.id] === 'visited') {
-        cls += ' review'; // Purple = Skipped / Visited without answer
+        cls += ' review';
       }
     } else {
-      // Test Mode: standard CBT colors
       if (states[q.id] === 'answered') cls += ' answered';
       else if (states[q.id] === 'review') cls += ' review';
       else if (states[q.id] === 'visited') cls += ' not-answered';
@@ -376,11 +397,7 @@ async function submitTest() {
   const elapsedSec = TEST_DURATION_SEC - remainingSec;
   const timeTaken = formatTimer(elapsedSec);
 
-  let correct = 0;
-  let wrong = 0;
-  let skipped = 0;
-  let score = 0;
-
+  let correct = 0, wrong = 0, skipped = 0, score = 0;
   let solHtml = '';
   const detailedAnswers = [];
 
@@ -407,7 +424,6 @@ async function submitTest() {
     }
 
     detailedAnswers.push({ q_id: q.id, userAns: userAns || null, rightAns: rightAns || null, status });
-
     const solText = (lang === 'hi' ? (q.sol_hi || q.sol_en) : (q.sol_en || q.sol_hi)) || 'No solution added.';
     solHtml += `
       <div class="sol-box ${boxClass}">
@@ -420,7 +436,6 @@ async function submitTest() {
   const totalMarks = questions.length * posMarks;
   const accuracy = (correct + wrong) > 0 ? parseFloat(((correct / (correct + wrong)) * 100).toFixed(1)) : 0;
 
-  // 1. Always save full report and details in localStorage
   const reportObj = {
     user_id: currentUser ? currentUser.id : null,
     user_email: currentUser ? currentUser.email : null,
@@ -440,7 +455,6 @@ async function submitTest() {
 
   saveLocalTestReport({ ...reportObj, details: detailedAnswers });
 
-  // 2. Simultaneously save summary report to Supabase
   const saveStatus = document.getElementById('saveStatus');
   saveStatus.textContent = 'Saving report to device & server...';
 

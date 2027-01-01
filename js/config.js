@@ -14,6 +14,9 @@ const SUPABASE_CONFIG = {
 };
 
 const IMAGE_BUCKET = 'question-images';
+const FREE_CHAPTERS_LIMIT = 2; // First 2 chapters per subject are free for everyone
+const UPI_ID = 'anuj171105@okaxis';
+const WHATSAPP_NUMBER = '919934782844';
 const clients = {};
 
 function getSupabase(projectKey = 'ssc') {

@@ -1,15 +1,21 @@
-// js/index.js - Category -> Exam Room -> Subject -> Chapter (Test Mode Parts + Practice Mode) + Dual Auth
-let currentCategory = 'ssc'; // 'ssc', 'jee', 'neet'
-let currentDB = 'ssc';       // 'ssc' or 'jeeneet'
+// js/index.js - NayanPrep Test Series (Category -> Exam -> Subject -> Chapter + 2 Free Chapters Lock + UPI QR Upgrade + Dual Auth)
+let currentCategory = 'ssc';
+let currentDB = 'ssc';
 let selectedExam = null;
 let selectedSubjectName = '';
 
-// Auth State
+// Auth & Pro State
+let currentUser = null;
+let isProUser = false;
+let proExpiryText = '';
 let authMethod = 'password';
 let passMode = 'login';
 let pendingEmail = '';
 
-// Exam-specific question limits and maximum durations (in minutes)
+// Upgrade Plan State
+let selectedPlan = 'pro_1y';
+let selectedAmount = 49;
+
 function getExamTiming(category, subjectName) {
   const cat = (category || 'ssc').toLowerCase();
   const sub = (subjectName || '').toLowerCase();
@@ -20,15 +26,57 @@ function getExamTiming(category, subjectName) {
     if (sub.includes('math')) return { partSize: 25, minutes: 90, pos: 4, neg: 1 };
     return { partSize: 25, minutes: 60, pos: 4, neg: 1 };
   }
-
   if (cat === 'neet') {
     if (sub.includes('bio')) return { partSize: 90, minutes: 60, pos: 4, neg: 1 };
     if (sub.includes('chem')) return { partSize: 45, minutes: 75, pos: 4, neg: 1 };
     if (sub.includes('phys')) return { partSize: 45, minutes: 90, pos: 4, neg: 1 };
     return { partSize: 45, minutes: 60, pos: 4, neg: 1 };
   }
-
   return { partSize: 25, minutes: 15, pos: 2, neg: 0.5 };
+}
+
+async function checkProStatus(user) {
+  isProUser = false;
+  proExpiryText = '';
+  const banner = document.getElementById('proBanner');
+  if (!user) {
+    if (banner) banner.style.display = 'none';
+    return;
+  }
+
+  try {
+    const sb = getSupabase('ssc');
+    const { data, error } = await sb
+      .from('subscriptions')
+      .select('plan_name, status, expires_at')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle();
+
+    if (!error && data) {
+      isProUser = true;
+      proExpiryText = new Date(data.expires_at).toLocaleDateString('en-IN', {
+        day: '2-digit', month: 'short', year: 'numeric'
+      });
+    }
+  } catch (e) {
+    console.warn('Pro check skipped:', e);
+  }
+
+  if (banner) {
+    banner.style.display = 'flex';
+    if (isProUser) {
+      banner.className = 'pro-banner active';
+      banner.innerHTML = `<span>✅ NayanPrep Pro Active (Valid till ${proExpiryText}) — All Chapters Unlocked</span>`;
+    } else {
+      banner.className = 'pro-banner free';
+      banner.innerHTML = `
+        <span>Free Plan: Pehle ${FREE_CHAPTERS_LIMIT} chapters har subject mein free hain.</span>
+        <button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="openUpgradeModal()">Upgrade ₹29 / ₹49</button>
+      `;
+    }
+  }
 }
 
 function selectCategory(cat) {
@@ -132,12 +180,31 @@ async function openSubject(subId, subName) {
   const neg = selectedExam ? selectedExam.negative_marks : timing.neg;
   const safeSub = encodeURIComponent(subName);
 
-  chList.innerHTML = data.map(c => {
+  chList.innerHTML = data.map((c, idx) => {
     const safeTitle = encodeURIComponent(c.name);
+    const isLocked = !isProUser && idx >= FREE_CHAPTERS_LIMIT;
+    const badgeHtml = isLocked
+      ? `<span class="badge-pro">🔒 PRO</span>`
+      : `<span class="badge-free">FREE</span>`;
+
+    if (isLocked) {
+      return `
+        <div class="chapter-item locked">
+          <div>
+            <strong>${c.name}</strong> ${badgeHtml}
+            <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking • Upgrade to unlock</div>
+          </div>
+          <div class="chapter-actions">
+            <button class="btn btn-primary" onclick="openUpgradeModal()">Unlock Pro (₹29 / ₹49)</button>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="chapter-item">
         <div>
-          <strong>${c.name}</strong>
+          <strong>${c.name}</strong> ${badgeHtml}
           <div style="font-size:12px;color:#64748b;">+${pos} / -${neg} marking</div>
         </div>
         <div class="chapter-actions">
@@ -185,6 +252,68 @@ async function loadParts(chapterId, chapterName, pos, neg) {
     `;
   }
   box.innerHTML = html;
+}
+
+// --- Upgrade / UPI QR Modal ---
+function openUpgradeModal() {
+  document.getElementById('upgradeModal').style.display = 'flex';
+  document.getElementById('upgradeMsg').textContent = '';
+  selectPlan('pro_1y', 49);
+}
+
+function closeUpgradeModal() {
+  document.getElementById('upgradeModal').style.display = 'none';
+}
+
+function selectPlan(planName, amount) {
+  selectedPlan = planName;
+  selectedAmount = amount;
+  document.getElementById('plan-6m').classList.toggle('active', planName === 'pro_6m');
+  document.getElementById('plan-1y').classList.toggle('active', planName === 'pro_1y');
+  document.getElementById('selectedAmountText').textContent = `₹${amount}`;
+}
+
+function copyUpiId() {
+  navigator.clipboard.writeText(UPI_ID).then(() => {
+    const msg = document.getElementById('upgradeMsg');
+    msg.style.color = '#047857';
+    msg.textContent = `UPI ID copied: ${UPI_ID}`;
+  }).catch(() => {});
+}
+
+async function submitPaymentRequest() {
+  const utr = document.getElementById('utrInput').value.trim();
+  const msg = document.getElementById('upgradeMsg');
+  msg.style.color = '#b45309';
+
+  if (!currentUser) {
+    msg.textContent = 'Please login first.';
+    return;
+  }
+  if (!utr || utr.length < 8) {
+    msg.textContent = 'Please enter a valid 12-digit UTR / Transaction ID.';
+    return;
+  }
+
+  msg.textContent = 'Submitting payment request...';
+  const sb = getSupabase('ssc');
+  const { error } = await sb.from('payment_requests').insert({
+    user_id: currentUser.id,
+    email: currentUser.email,
+    plan_name: selectedPlan,
+    amount: selectedAmount,
+    utr_number: utr,
+    status: 'pending'
+  });
+
+  if (error) {
+    msg.textContent = 'Error: ' + error.message;
+    return;
+  }
+
+  msg.style.color = '#047857';
+  msg.textContent = 'Request submitted! Payment verify hote hi aapka NayanPrep Pro activate ho jayega.';
+  document.getElementById('utrInput').value = '';
 }
 
 // --- Dual Auth Modal: Password OR Email OTP ---
@@ -241,6 +370,15 @@ function resetOtpForm() {
   document.getElementById('authMsg').textContent = '';
 }
 
+async function onUserLoggedIn(user) {
+  currentUser = user;
+  closeAuthModal();
+  renderAuthUser(user);
+  document.querySelector('main.container').style.display = 'block';
+  await checkProStatus(user);
+  selectCategory('ssc');
+}
+
 async function submitPasswordAuth() {
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value.trim();
@@ -262,10 +400,7 @@ async function submitPasswordAuth() {
     });
     if (error) { msg.textContent = 'Error: ' + error.message; return; }
     if (data && data.session) {
-      closeAuthModal();
-      renderAuthUser(data.user);
-      document.querySelector('main.container').style.display = 'block';
-      selectCategory('ssc');
+      await onUserLoggedIn(data.user);
     } else {
       msg.textContent = 'Account created! Please verify your email or log in.';
     }
@@ -273,10 +408,7 @@ async function submitPasswordAuth() {
     msg.textContent = 'Logging in...';
     const { data, error } = await getSupabase('ssc').auth.signInWithPassword({ email, password });
     if (error) { msg.textContent = 'Error: ' + error.message; return; }
-    closeAuthModal();
-    renderAuthUser(data.user);
-    document.querySelector('main.container').style.display = 'block';
-    selectCategory('ssc');
+    await onUserLoggedIn(data.user);
   }
 }
 
@@ -336,14 +468,13 @@ async function verifyEmailOtp() {
     return;
   }
 
-  closeAuthModal();
-  renderAuthUser(data.user);
-  document.querySelector('main.container').style.display = 'block';
-  selectCategory('ssc');
+  await onUserLoggedIn(data.user);
 }
 
 async function handleLogout() {
   await getSupabase('ssc').auth.signOut();
+  currentUser = null;
+  isProUser = false;
   document.getElementById('authArea').innerHTML =
     `<button class="btn btn-primary" style="padding:7px 14px;font-size:13px;" onclick="openAuthModal()">Sign Up / Login</button>`;
   document.querySelector('main.container').style.display = 'none';
@@ -363,15 +494,11 @@ function renderAuthUser(user) {
 async function checkSession() {
   const { data } = await getSupabase('ssc').auth.getUser();
   if (data && data.user) {
-    renderAuthUser(data.user);
-    closeAuthModal();
-    document.querySelector('main.container').style.display = 'block';
-    selectCategory('ssc');
+    await onUserLoggedIn(data.user);
   } else {
     document.querySelector('main.container').style.display = 'none';
     openAuthModal();
   }
 }
 
-// Init
 checkSession();
