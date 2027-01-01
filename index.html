@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ExamPrep Test Series — SSC, JEE &amp; NEET</title>
+  <title>NayanPrep Test Series — SSC, JEE &amp; NEET</title>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <h1>ExamPrep Test Series</h1>
+    <h1>NayanPrep Test Series</h1>
     <div id="authArea">
       <button class="btn btn-primary" style="padding:7px 14px;font-size:13px;" onclick="openAuthModal()">Sign Up / Login</button>
     </div>
@@ -33,6 +33,9 @@
       </div>
     </div>
 
+    <!-- Pro Status Banner -->
+    <div id="proBanner" class="pro-banner" style="display:none;"></div>
+
     <!-- 2. Exam Rooms -->
     <div class="card">
       <h3 id="roomHeading">Select Exam Room</h3>
@@ -52,6 +55,18 @@
       <div id="chapterList" class="chapter-list"></div>
     </div>
   </main>
+
+  <!-- Floating WhatsApp Button (Home Screen Only) -->
+  <a href="https://wa.me/919934782844?text=Hi%20NayanPrep%20Test%20Series%2C%20I%20have%20a%20query."
+     target="_blank"
+     rel="noopener noreferrer"
+     class="whatsapp-float"
+     aria-label="Chat on WhatsApp"
+     title="WhatsApp Support: 9934782844">
+    <svg viewBox="0 0 32 32" width="28" height="28" fill="#ffffff" aria-hidden="true">
+      <path d="M16.004 3.2c-7.07 0-12.8 5.73-12.8 12.8 0 2.256.589 4.46 1.707 6.403L3.1 28.8l6.58-1.726A12.746 12.746 0 0 0 16.004 28.8c7.07 0 12.8-5.73 12.8-12.8s-5.73-12.8-12.8-12.8zm0 23.467a10.61 10.61 0 0 1-5.415-1.484l-.388-.23-3.904 1.024 1.042-3.805-.253-.392a10.633 10.633 0 0 1-1.63-5.68c0-5.875 4.782-10.656 10.656-10.656 5.875 0 10.656 4.781 10.656 10.656 0 5.874-4.781 10.656-10.656 10.656zm5.845-7.98c-.32-.16-1.894-.934-2.187-1.04-.294-.107-.507-.16-.72.16-.214.32-.827 1.04-1.014 1.253-.186.214-.373.24-.693.08-.32-.16-1.351-.498-2.574-1.588-.951-.848-1.594-1.896-1.78-2.216-.187-.32-.02-.493.14-.652.144-.144.32-.374.48-.56.16-.187.213-.32.32-.534.106-.213.053-.4-.027-.56-.08-.16-.72-1.733-.987-2.373-.26-.624-.524-.54-.72-.55l-.613-.01c-.214 0-.56.08-.854.4-.293.32-1.12 1.094-1.12 2.667s1.147 3.093 1.307 3.307c.16.213 2.257 3.446 5.468 4.832.764.33 1.36.527 1.825.674.767.244 1.465.21 2.017.127.615-.092 1.894-.774 2.16-1.52.267-.747.267-1.387.187-1.52-.08-.133-.293-.213-.613-.373z"/>
+    </svg>
+  </a>
 
   <!-- Auth Modal (Dual: Password OR Email OTP) -->
   <div class="modal-backdrop" id="authModal" style="display:none;">
@@ -103,6 +118,52 @@
       </div>
 
       <div id="authMsg" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- Upgrade to Pro Modal (UPI QR + UTR Submit) -->
+  <div class="modal-backdrop" id="upgradeModal" style="display:none;">
+    <div class="modal-box" style="max-height:92vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Upgrade to NayanPrep Pro</h3>
+        <button class="btn btn-light" style="padding:4px 10px;" onclick="closeUpgradeModal()">✕</button>
+      </div>
+      <p style="font-size:13px;color:#475569;margin-top:6px;">
+        Pehle 2 chapters har subject mein free hain. Saare chapters unlock karne ke liye plan select karein:
+      </p>
+
+      <div class="plan-grid">
+        <div class="plan-card" id="plan-6m" onclick="selectPlan('pro_6m', 29)">
+          <div class="plan-name">6 Months</div>
+          <div class="plan-price">₹29</div>
+          <div class="plan-sub">One-time • All Exams</div>
+        </div>
+        <div class="plan-card active" id="plan-1y" onclick="selectPlan('pro_1y', 49)">
+          <div class="plan-badge">BEST VALUE</div>
+          <div class="plan-name">1 Year</div>
+          <div class="plan-price">₹49</div>
+          <div class="plan-sub">One-time • All Exams</div>
+        </div>
+      </div>
+
+      <div class="qr-box">
+        <img src="assets/upi-qr.png" alt="UPI QR Code - Anuj raj" class="qr-img" />
+        <div style="font-weight:700;font-size:14px;margin-top:8px;">Anuj raj</div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+          <code class="upi-id-pill">anuj171105@okaxis</code>
+          <button type="button" class="btn btn-light" style="padding:4px 8px;font-size:11px;" onclick="copyUpiId()">Copy UPI</button>
+        </div>
+        <p style="font-size:12px;color:#64748b;margin-top:6px;">Scan with PhonePe / GPay / Paytm &amp; pay <strong id="selectedAmountText">₹49</strong></p>
+      </div>
+
+      <label for="utrInput">Enter 12-Digit UTR / Transaction ID</label>
+      <input type="text" id="utrInput" placeholder="e.g. 501234567890" maxlength="32" />
+
+      <button class="btn btn-success btn-block" onclick="submitPaymentRequest()">Submit Payment Request</button>
+      <a class="btn btn-light btn-block" style="margin-top:8px;background:#dcfce7;color:#166534;" href="https://wa.me/919934782844?text=Hi%2C%20I%20have%20paid%20for%20NayanPrep%20Pro.%20Please%20activate%20my%20account." target="_blank" rel="noopener noreferrer">
+        Send Screenshot on WhatsApp (9934782844)
+      </a>
+      <div id="upgradeMsg" class="status-msg"></div>
     </div>
   </div>
 

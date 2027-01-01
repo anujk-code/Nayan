@@ -3,120 +3,185 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Panel — Upload Questions</title>
+  <title>Admin Panel — NayanPrep Test Series</title>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <h1>Admin Panel — Question Uploader</h1>
+    <h1>NayanPrep — Admin Panel</h1>
     <a href="index.html">Back to Home</a>
   </header>
 
   <main class="container">
-    <div class="card">
-      <label for="dbSelect">Select Database</label>
-      <select id="dbSelect" onchange="loadExams()">
-        <option value="ssc">SSC (ssc-test-db)</option>
-        <option value="jeeneet">JEE / NEET (jeeneet-test-db)</option>
-      </select>
-
-      <div class="row">
-        <div>
-          <label for="examSelect">Exam</label>
-          <select id="examSelect" onchange="loadSubjects()"></select>
-        </div>
-        <div>
-          <label for="subjectSelect">Subject</label>
-          <select id="subjectSelect" onchange="loadChapters()"></select>
-        </div>
-      </div>
-
-      <div class="row" style="margin-top:10px;">
-        <div>
-          <input type="text" id="newSubjectName" placeholder="New Subject name" />
-          <button class="btn btn-primary btn-block" onclick="addSubject()">+ Add Subject</button>
-        </div>
-        <div>
-          <input type="text" id="newChapterName" placeholder="New Chapter name" />
-          <button class="btn btn-primary btn-block" onclick="addChapter()">+ Add Chapter</button>
-        </div>
-      </div>
-
-      <label for="chapterSelect">Chapter</label>
-      <select id="chapterSelect"></select>
+    <!-- Admin Section Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" id="adminTab-questions" onclick="switchAdminTab('questions')">Upload Questions</button>
+      <button class="tab-btn" id="adminTab-subs" onclick="switchAdminTab('subs')">Pro Subscriptions &amp; UPI</button>
     </div>
 
-    <div class="card">
-      <h3>Add / Update Question (Text / Image / Both)</h3>
-
-      <div class="row">
-        <div>
-          <label for="qType">Question Type</label>
-          <select id="qType" onchange="toggleType()">
-            <option value="mcq">MCQ (A/B/C/D)</option>
-            <option value="numerical">Numerical (JEE)</option>
-          </select>
-        </div>
-        <div>
-          <label for="difficulty">Difficulty</label>
-          <select id="difficulty">
-            <option value="easy">Easy</option>
-            <option value="medium" selected>Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </div>
-      </div>
-
-      <label for="qEn">Question Text (English)</label>
-      <textarea id="qEn" rows="2"></textarea>
-
-      <label for="qHi">Question Text (Hindi)</label>
-      <textarea id="qHi" rows="2"></textarea>
-
-      <label for="qImage">Question Image (Optional — WebP / PNG / JPG)</label>
-      <input type="file" id="qImage" accept="image/*" />
-
-      <div id="mcqBox">
-        <div class="row">
-          <div><label>Option A (EN)</label><input id="optAEn" /></div>
-          <div><label>Option A (HI)</label><input id="optAHi" /></div>
-        </div>
-        <div class="row">
-          <div><label>Option B (EN)</label><input id="optBEn" /></div>
-          <div><label>Option B (HI)</label><input id="optBHi" /></div>
-        </div>
-        <div class="row">
-          <div><label>Option C (EN)</label><input id="optCEn" /></div>
-          <div><label>Option C (HI)</label><input id="optCHi" /></div>
-        </div>
-        <div class="row">
-          <div><label>Option D (EN)</label><input id="optDEn" /></div>
-          <div><label>Option D (HI)</label><input id="optDHi" /></div>
-        </div>
-        <label for="correctAns">Correct Option</label>
-        <select id="correctAns">
-          <option value="A">A</option>
-          <option value="B">B</option>
-          <option value="C">C</option>
-          <option value="D">D</option>
+    <!-- Section 1: Question Uploader -->
+    <div id="sectionQuestions">
+      <div class="card">
+        <label for="dbSelect">Select Database</label>
+        <select id="dbSelect" onchange="loadExams()">
+          <option value="ssc">SSC (ssc-test-db)</option>
+          <option value="jeeneet">JEE / NEET (jeeneet-test-db)</option>
         </select>
+
+        <div class="row">
+          <div>
+            <label for="examSelect">Exam</label>
+            <select id="examSelect" onchange="loadSubjects()"></select>
+          </div>
+          <div>
+            <label for="subjectSelect">Subject</label>
+            <select id="subjectSelect" onchange="loadChapters()"></select>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <div>
+            <input type="text" id="newSubjectName" placeholder="New Subject name" />
+            <button class="btn btn-primary btn-block" onclick="addSubject()">+ Add Subject</button>
+          </div>
+          <div>
+            <input type="text" id="newChapterName" placeholder="New Chapter name" />
+            <button class="btn btn-primary btn-block" onclick="addChapter()">+ Add Chapter</button>
+          </div>
+        </div>
+
+        <label for="chapterSelect">Chapter</label>
+        <select id="chapterSelect"></select>
       </div>
 
-      <div id="numBox" style="display:none;">
-        <label for="numericAns">Numerical Answer</label>
-        <input type="text" id="numericAns" placeholder="e.g. 12.5" />
+      <div class="card">
+        <h3>Add / Update Question (Text / Image / Both)</h3>
+
+        <div class="row">
+          <div>
+            <label for="qType">Question Type</label>
+            <select id="qType" onchange="toggleType()">
+              <option value="mcq">MCQ (A/B/C/D)</option>
+              <option value="numerical">Numerical (JEE)</option>
+            </select>
+          </div>
+          <div>
+            <label for="difficulty">Difficulty</label>
+            <select id="difficulty">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="qEn">Question Text (English)</label>
+        <textarea id="qEn" rows="2"></textarea>
+
+        <label for="qHi">Question Text (Hindi)</label>
+        <textarea id="qHi" rows="2"></textarea>
+
+        <label for="qImage">Question Image (Optional — WebP / PNG / JPG)</label>
+        <input type="file" id="qImage" accept="image/*" />
+
+        <div id="mcqBox">
+          <div class="row">
+            <div><label>Option A (EN)</label><input id="optAEn" /></div>
+            <div><label>Option A (HI)</label><input id="optAHi" /></div>
+          </div>
+          <div class="row">
+            <div><label>Option B (EN)</label><input id="optBEn" /></div>
+            <div><label>Option B (HI)</label><input id="optBHi" /></div>
+          </div>
+          <div class="row">
+            <div><label>Option C (EN)</label><input id="optCEn" /></div>
+            <div><label>Option C (HI)</label><input id="optCHi" /></div>
+          </div>
+          <div class="row">
+            <div><label>Option D (EN)</label><input id="optDEn" /></div>
+            <div><label>Option D (HI)</label><input id="optDHi" /></div>
+          </div>
+          <label for="correctAns">Correct Option</label>
+          <select id="correctAns">
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="D">D</option>
+          </select>
+        </div>
+
+        <div id="numBox" style="display:none;">
+          <label for="numericAns">Numerical Answer</label>
+          <input type="text" id="numericAns" placeholder="e.g. 12.5" />
+        </div>
+
+        <label for="solEn">Solution (English)</label>
+        <textarea id="solEn" rows="2"></textarea>
+
+        <label for="solHi">Solution (Hindi)</label>
+        <textarea id="solHi" rows="2"></textarea>
+
+        <button class="btn btn-success btn-block" onclick="saveQuestion()">Save / Update Question</button>
+        <div id="status" class="status-msg"></div>
+      </div>
+    </div>
+
+    <!-- Section 2: Pro Subscriptions & UPI Approvals -->
+    <div id="sectionSubs" style="display:none;">
+      <div class="card">
+        <h3>Activate / Search User by Email</h3>
+        <p style="font-size:13px;color:#64748b;margin-top:4px;">
+          User ne WhatsApp par screenshot bheja ho ya request daali ho — email search karein aur 1 click mein activate karein.
+        </p>
+
+        <div class="row">
+          <div>
+            <label for="subSearchEmail">Search Email</label>
+            <input type="email" id="subSearchEmail" placeholder="student@gmail.com" oninput="filterSubscriptions()" />
+          </div>
+          <div>
+            <label for="manualPlan">Plan</label>
+            <select id="manualPlan">
+              <option value="pro_6m">6 Months (₹29)</option>
+              <option value="pro_1y" selected>1 Year (₹49)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="manualUserId">User ID (Optional if user already requested)</label>
+            <input type="text" id="manualUserId" placeholder="Supabase auth user_id (UUID)" />
+          </div>
+          <div>
+            <label for="manualUtr">UTR / Note (Optional)</label>
+            <input type="text" id="manualUtr" placeholder="e.g. 501234567890" />
+          </div>
+        </div>
+
+        <button class="btn btn-success btn-block" onclick="manualActivatePro()">Activate / Extend Pro Plan</button>
+        <div id="subStatus" class="status-msg"></div>
       </div>
 
-      <label for="solEn">Solution (English)</label>
-      <textarea id="solEn" rows="2"></textarea>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3>Pending UPI Payment Requests</h3>
+          <button class="btn btn-light" onclick="loadPaymentRequests()">Refresh</button>
+        </div>
+        <div id="pendingRequestsList" class="chapter-list" style="margin-top:12px;">
+          <p style="color:#64748b;font-size:14px;">Click Refresh or open this tab to load pending requests.</p>
+        </div>
+      </div>
 
-      <label for="solHi">Solution (Hindi)</label>
-      <textarea id="solHi" rows="2"></textarea>
-
-      <button class="btn btn-success btn-block" onclick="saveQuestion()">Save / Update Question</button>
-      <div id="status" class="status-msg"></div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3>Active &amp; Recent Subscriptions</h3>
+          <button class="btn btn-light" onclick="loadSubscriptions()">Refresh</button>
+        </div>
+        <div id="subscriptionsList" class="chapter-list" style="margin-top:12px;"></div>
+      </div>
     </div>
   </main>
 
